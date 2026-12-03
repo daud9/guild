@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Guild · On-chain governance for builders on gno.land</title>
+  <meta name="description" content="Guild is a members-only DAO realm on gno.land. Join, propose payouts, vote, and execute, all on-chain." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar" id="top">
+    <a class="brand" href="#top" aria-label="Guild home">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+        <path d="M14 2 L26 9 L26 19 L14 26 L2 19 L2 9 Z" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M14 8 L20 11.5 L20 16.5 L14 20 L8 16.5 L8 11.5 Z" fill="currentColor"/>
+      </svg>
+      <span>Guild</span>
+    </a>
+
+    <button class="menu-toggle" aria-expanded="false" aria-controls="menu" aria-label="Open menu">
+      <span></span><span></span>
+    </button>
+
+    <nav id="menu" class="menu" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#rules">Rules</a>
+      <a href="#dashboard">Dashboard</a>
+      <a href="#docs">Docs</a>
+      <a class="btn btn-small" href="#dashboard">Open app</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Built on gno.land</p>
+        <h1>A guild for builders, <em>governed on-chain.</em></h1>
+        <p class="lede">
+          Join a members-only guild, propose how the treasury gets spent, vote in the open,
+          and execute payouts without a middleman. Every rule is code, and every decision is public.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#dashboard">Open the dashboard</a>
+          <a class="btn btn-ghost" href="#how">See how it works</a>
+        </div>
+        <dl class="stats">
+          <div><dt>Voting window</dt><dd>1,000 blocks</dd></div>
+          <div><dt>Quorum</dt><dd>2 votes</dd></div>
+          <div><dt>Payout</dt><dd>Once, after vote</dd></div>
+        </dl>
+      </div>
+
+      <figure class="hero-art" aria-hidden="true">
+        <div class="table-card">
+          <div class="table-head">
+            <span>Open proposal</span><span class="pill">voting</span>
+          </div>
+          <h3>Fund the docs sprint</h3>
+          <div class="bar"><span style="width:68%"></span></div>
+          <div class="bar-meta"><span>Yes 2</span><span>No 1</span></div>
+          <div class="table-foot">Amount 5,000 ugnot → builder pool</div>
+        </div>
+      </figure>
+    </section>
+
+    <section id="features" class="section">
+      <header class="section-head">
+        <p class="eyebrow">Features</p>
+        <h2>Everything a small guild needs, nothing it doesn't.</h2>
+      </header>
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="num">01</span>
+          <h3>Membership</h3>
+          <p>Join with a single transaction. Membership is recorded on-chain, so any member can verify who is in the guild.</p>
+        </article>
+        <article class="feature">
+          <span class="num">02</span>
+          <h3>Proposals</h3>
+          <p>Propose a payout with a title, a description, a recipient, and an amount. Each proposal gets a fixed voting window.</p>
+        </article>
+        <article class="feature">
+          <span class="num">03</span>
+          <h3>One member, one vote</h3>
+          <p>Each member votes once per proposal. Votes are final, and the contract rejects duplicates and late votes.</p>
+        </article>
+        <article class="feature">
+          <span class="num">04</span>
+          <h3>Treasury payouts</h3>
+          <p>Passed proposals pay out from the realm's own treasury, once, through the native banker. No custodian holds the funds.</p>
+        </article>
+        <article class="feature">
+          <span class="num">05</span>
+          <h3>Public record</h3>
+          <p>The realm renders its members and proposals as Markdown, so anyone can audit the guild's history without an account.</p>
+        </article>
+        <article class="feature">
+          <span class="num">06</span>
+          <h3>Plain rules</h3>
+          <p>Quorum, majority, and timing are constants in the code. Read them, test them, and hold the guild to them.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="how" class="section section-alt">
+      <header class="section-head">
+        <p class="eyebrow">How it works</p>
+        <h2>From idea to payout in four steps.</h2>
+      </header>
+      <ol class="steps">
+        <li><h3>Join</h3><p>Call <code>Join()</code> from any gno.land account. You become a member immediately.</p></li>
+        <li><h3>Propose</h3><p>Describe the payout and call <code>Propose()</code>. The voting clock starts at the current block.</p></li>
+        <li><h3>Vote</h3><p>Members call <code>Vote(id, yes)</code> before the deadline. One vote each, no changes.</p></li>
+        <li><h3>Execute</h3><p>After the deadline, anyone can call <code>Execute(id)</code>. A passed proposal pays out exactly once.</p></li>
+      </ol>
+    </section>
+
+    <section id="rules" class="section">
+      <header class="section-head">
+        <p class="eyebrow">Rules</p>
+        <h2>The constitution is short on purpose.</h2>
+      </header>
+      <div class="table-wrap">
+      <table class="rules">
+        <thead><tr><th>Parameter</th><th>Value</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Voting period</td><td>1,000 blocks</td><td>Enough time to read and respond, short enough to keep things moving.</td></tr>
+          <tr><td>Quorum</td><td>2 total votes</td><td>Stops a single member from deciding alone.</td></tr>
+          <tr><td>Majority</td><td>Strictly more yes than no</td><td>A tie fails. Proposals must win outright.</td></tr>
+          <tr><td>Execution</td><td>After deadline, once</td><td>Funds move only after the vote closes, and never twice.</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section id="dashboard" class="section section-alt">
+      <header class="section-head">
+        <p class="eyebrow">Dashboard</p>
+        <h2>Proposals at a glance.</h2>
+        <p class="note" id="data-note"></p>
+        <p class="note"><a id="realm-link" href="https://onyx.testnets.gno.land/r/nym-sheik001/guild2" rel="noopener" hidden>View the realm on gno.land</a></p>
+      </header>
+
+      <div class="dash">
+        <div class="tabs" role="tablist" aria-label="Filter proposals">
+          <button role="tab" aria-selected="true" data-filter="all">All</button>
+          <button role="tab" aria-selected="false" data-filter="open">Open</button>
+          <button role="tab" aria-selected="false" data-filter="closed">Closed</button>
+          <button role="tab" aria-selected="false" data-filter="executed">Executed</button>
+        </div>
+        <div id="proposals" class="proposal-list" aria-live="polite"></div>
+        <div class="stat-row">
+          <div class="stat-box"><span id="stat-members">–</span><small>Members</small></div>
+          <div class="stat-box"><span id="stat-proposals">–</span><small>Proposals</small></div>
+          <div class="stat-box"><span id="stat-paid">–</span><small>Paid out</small></div>
+        </div>
+        <div class="member-block">
+          <h3>Members</h3>
+          <ul id="members" class="member-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="section">
+      <header class="section-head">
+        <p class="eyebrow">Docs</p>
+        <h2>Call it from the command line.</h2>
+      </header>
+      <div class="docs-grid">
+        <pre><code># join the guild
+gnokey maketx call -pkgpath gno.land/r/nym-sheik001/guild2 \
+  -func Join -gas-fee 1000000ugnot -gas-wanted 2000000 \
+  -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 &lt;key&gt;
+
+# propose a payout
+gnokey maketx call -pkgpath gno.land/r/nym-sheik001/guild2 \
+  -func Propose -args "Docs sprint" -args "Fund the sprint" \
+  -args &lt;recipient&gt; -args 5000 \
+  -gas-fee 1000000ugnot -gas-wanted 2000000 \
+  -broadcast -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 &lt;key&gt;</code></pre>
+        <p>Check the exact flags for your gnokey version with <code>gnokey maketx call --help</code>. The README has the full deployment and test steps.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div>
+      <strong>Guild</strong>
+      <p>Open-source governance realm for gno.land.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="#features">Features</a>
+      <a href="#rules">Rules</a>
+      <a href="#docs">Docs</a>
+      <a href="https://gno.land" rel="noopener">gno.land</a>
+    </nav>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
