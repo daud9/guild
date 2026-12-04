@@ -23,6 +23,9 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 - `guild3/guild3.gno`: realm logic and `Render` output
 - `guild3/guild3_test.gno`: unit tests (31 tests)
 - `guild/gnomod.toml`, `guild/guild.gno`, `guild/guild_test.gno`: the previous realm (guild2), kept for history
+- `p/governance/v1/`: the reusable governance library (Stage B1, not yet deployed) — `governance.gno`, `governance_test.gno` (16 tests), `README.md`, `INTEGRATION.md`
+- `examples/governance-example/`: a minimal realm showing how to import the library (local demonstration only, not deployed)
+- `gnowork.toml`: workspace file so `gno test` resolves the library locally during development
 - `deploy.sh`: gnokey deployment script (`./deploy.sh <package-dir> <key> <chain-id> <rpc>`)
 - `SPEC.md`, `CHANGES.md`: the guild3 specification and the changes from guild2
 
@@ -48,9 +51,37 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 ## Status
 - **Live on Onyx testnet.** guild3 is deployed, the v4 site is deployed, and the full flow (Join, Apply, Vouch, Propose, Vote, Post bounty, Claim, Submit work, Request payout) was tested end-to-end with gnokey and in a real browser with Adena. See [Live deployment](#live-deployment) and [Test transactions](#test-transactions).
 - `gno test ./guild3` passes (31 tests). `gno lint ./guild3` is clean.
+- **Stage A deployed** (2026-12-04): membership-aware UI, proposal Execute labels, wallet in-flight guard. Production deployment `dpl_u46KgksQHQAMDnAuxW5M4gysLsrd`, main `4e7b569`.
+- **Stage B1 (Governance Library) — written and tested, not yet deployed.** See [Governance Library](#governance-library-stage-b1).
+
+## Governance Library (Stage B1)
+
+A small, stateless library of deterministic governance calculations for
+Gno realms, under `p/governance/v1/`. It holds no state, imports no
+realm, and makes no assumption about the caller, the treasury, or
+membership. Any realm can import it and call its functions with
+explicit inputs; the realm keeps its own storage, authorization, and
+payout logic.
+
+- **Package path (proposed, not yet published):** `gno.land/p/nym-sheik001/governance/v1` (package name `governance`, version `v1`).
+- **Exported functions:** `QuorumNeeded`, `Outcome`, `Status`, `ValidateConfig`. Full API reference, import example, versioning, and security notes: `p/governance/v1/README.md`.
+- **Tests:** 16 library tests, 0 failures (`gno test ./p/governance/v1`). 5 example-realm tests, 0 failures (`gno test ./examples/governance-example`), proving a separate realm can import and call the library locally.
+- **Guild integration:** pending (see `p/governance/v1/INTEGRATION.md`). Guild does not import the library yet because the package is not published. After publication, `quorumNeeded()` and `statusOf()` can be replaced with library calls; `Execute`'s two checks stay explicit because their panic messages are tested.
+- **Namespace verified:** the deployer (`g1yy8rdwhmmqjh7jk4dgqjp62k39h64xjjtf2e2m`) is authorized for `nym-sheik001` on Onyx (confirmed on-chain via `r/sys/names.IsAuthorizedAddressForNamespace`), and the exact path is confirmed free. The package is immutable once published, so deployment needs a final review and an explicit go-ahead.
+- **App page:** the Governance Library is in the side menu under "Gno Infrastructure" (`#/governance`), with its package path, API, import example, test status, and deployment status. The page clearly labels it "Pending deployment".
+
+### Why /p/ for the library and /r/ for the realm
+
+A `/p/` package is a pure, stateless library: it cannot hold state
+between calls and cannot be called directly by users. That is exactly
+what deterministic governance math needs — the same inputs always
+give the same answer, in any realm, with no storage to keep in sync.
+Persistent application state (members, proposals, votes, treasury)
+belongs in a `/r/` realm, which owns its storage and authorization.
+The library computes; the realm decides and stores.
 
 ## Live deployment
-- **Site:** https://guild-cyan.vercel.app (Vercel project `guild`; production deployment `dpl_931ziWVx9S2X3DWaHJgSAwXjz196`, main `c7e705e`)
+- **Site:** https://guild-cyan.vercel.app (Vercel project `guild`; production deployment `dpl_u46KgksQHQAMDnAuxW5M4gysLsrd`, main `4e7b569`)
 - **Realm:** `gno.land/r/nym-sheik001/guild3` on Onyx testnet (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`)
 - **Realm address (treasury):** `g19rl5nxga0jcd6j6ms55tta2qu37h7034lvel7m`
 - **Deploy transaction:** `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=` at block 1613035 (gas used 51,497,277).

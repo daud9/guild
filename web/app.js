@@ -442,6 +442,50 @@
     return h("li", { class: "card" }, children);
   }
 
+  // ---------- governance library ----------
+  function vGovernance() {
+    return h("div", { class: "stack-lg narrow" },
+      h("p", { class: "eyebrow" }, "Gno Infrastructure"),
+      h("div", { class: "detail-head" },
+        h("h2", { class: "detail-title" }, "Governance Library"),
+        h("span", { class: "pill pill-open" }, "Pending deployment")),
+      h("p", { class: "lede" }, "A small, stateless library of deterministic governance calculations for Gno realms. It holds no state, imports no realm, and makes no assumption about the caller, the treasury, or membership."),
+      card(h("h2", { class: "card-title" }, "Package path"),
+        h("pre", { class: "code" }, "gno.land/p/nym-sheik001/governance/v1"),
+        note("Package name: governance. Version: v1. The path is immutable once published; breaking changes go in a new versioned path, for example .../governance/v2.")),
+      card(h("h2", { class: "card-title" }, "Why other realms can reuse it"),
+        h("ul", { class: "bullets" },
+          h("li", {}, "Pure and deterministic: the same inputs always give the same answer, in any realm, with no storage to keep in sync."),
+          h("li", {}, "No state, no caller identity, no authorization assumptions. It cannot move funds, change membership, or execute a proposal."),
+          h("li", {}, "It mirrors the governance rules Guild itself uses, so realms that import it share Guild's quorum, outcome, and status semantics."),
+          h("li", {}, "Persistent state (members, proposals, votes, treasury) stays in the importing realm, which owns its storage and authorization."))),
+      card(h("h2", { class: "card-title" }, "Exported functions"),
+        h("dl", { class: "api" },
+          h("dt", {}, "QuorumNeeded(memberCount, percent, minQuorum int64) int64"),
+          h("dd", {}, "Votes required for quorum: max(minQuorum, ceil(memberCount * percent / 100)). Panics on a negative count, a percent outside 1..100, or a minimum below 1."),
+          h("dt", {}, "Outcome(yes, no, quorum int64) (passed bool, reason string)"),
+          h("dd", {}, "Whether a proposal passes. Returns (true, \"passed\") only when quorum is met and yes strictly exceeds no. Otherwise (false, \"quorum not reached\") or (false, \"rejected\"). Tied votes reject."),
+          h("dt", {}, "Status(cancelled, executed bool, deadline, height, yes, no, quorum int64) string"),
+          h("dd", {}, "Human-readable status from explicit inputs: cancelled, executed, open, failed (quorum not reached), failed (rejected), or passed (ready to execute)."),
+          h("dt", {}, "ValidateConfig(percent, minQuorum, votingPeriod int64)"),
+          h("dd", {}, "Panics if a governance configuration is invalid: percent must be 1..100, minQuorum at least 1, voting period positive (in blocks)."))),
+      card(h("h2", { class: "card-title" }, "Import example"),
+        h("pre", { class: "code" }, "import \"gno.land/p/nym-sheik001/governance/v1\"\n\nfunc Quorum() int64 {\n\treturn governance.QuorumNeeded(memberCount, percent, minQuorum)\n}\n\nfunc Decide(yes, no int64) (bool, string) {\n\treturn governance.Outcome(yes, no, Quorum())\n}"),
+        note("A complete working example realm is in examples/governance-example/ in the repository. It is a local demonstration and is not deployed.")),
+      card(h("h2", { class: "card-title" }, "Documentation and tests"),
+        h("ul", { class: "bullets" },
+          h("li", {}, "16 library tests, 0 failures: approval and rejection, quorum reached and not reached, threshold boundaries, tied votes, zero participation, invalid configuration, expired and active voting periods, and rounding edge cases."),
+          h("li", {}, "5 example-realm tests, 0 failures, proving a separate realm can import and call the library."),
+          h("li", {}, "All 31 existing Guild contract tests still pass unchanged; the realm is untouched by this milestone."),
+          h("li", {}, "Full API reference, versioning, and security notes are in p/governance/v1/README.md. Guild integration mapping is in p/governance/v1/INTEGRATION.md."))),
+      card(h("h2", { class: "card-title" }, "Deployment status"),
+        h("p", { class: "note" }, "Pending deployment. The package is written, tested locally, and ready for review. It is not published on-chain, and Guild does not import it yet."),
+        h("ul", { class: "bullets" },
+          h("li", {}, "Namespace verified: the deployer is authorized for nym-sheik001 on Onyx testnet, and the exact path is confirmed free."),
+          h("li", {}, "Publication is deliberate because a /p/ package is immutable after publication. It needs a final review and an explicit go-ahead before the addpkg transaction is sent."),
+          h("li", {}, "After publication, Guild can replace its quorumNeeded() and statusOf() with library calls; the mapping and procedure are documented in INTEGRATION.md."))));
+  }
+
   function vRules() {
     return h("div", { class: "stack-lg narrow" },
       card(h("h2", { class: "card-title" }, "Rules"),
@@ -462,11 +506,13 @@
   // ---------- routing ----------
   const TITLES = {
     dashboard: "Dashboard", proposals: "Proposals", create: "New proposal",
-    bounties: "Tavern bounties", members: "Members", rules: "Rules & docs"
+    bounties: "Tavern bounties", members: "Members", rules: "Rules & docs",
+    governance: "Governance Library"
   };
   const VIEWS = {
     dashboard: vDashboard, proposals: vProposals, create: vCreate,
-    bounties: vBounties, members: vMembers, rules: vRules
+    bounties: vBounties, members: vMembers, rules: vRules,
+    governance: vGovernance
   };
 
   function route() {

@@ -84,6 +84,13 @@ p { margin: 0; }
 .nav a { text-decoration: none; padding: 11px 14px; border-radius: 10px; color: var(--parchment-dim); font-weight: 600; font-size: 0.95rem; }
 .nav a:hover { background: var(--ink-3); color: var(--parchment); }
 .nav a[aria-current="page"] { background: var(--parchment); color: var(--ink); }
+.nav-label { text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.7rem; font-weight: 700; color: var(--ember); padding: 10px 14px 4px; margin: 0; }
+.nav-soon { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 14px; border-radius: 10px; color: var(--parchment-dim); font-weight: 600; font-size: 0.95rem; opacity: 0.55; cursor: default; }
+.nav-soon-label { white-space: nowrap; }
+.api { display: grid; gap: 4px; margin: 0; }
+.api dt { font-family: var(--mono); font-size: 0.85rem; font-weight: 500; color: var(--brass); overflow-wrap: anywhere; }
+.api dd { margin: 0 0 12px; color: var(--parchment-dim); font-size: 0.93rem; }
+.api dd:last-child { margin-bottom: 0; }
 .side-foot { margin-top: auto; font-size: 0.78rem; color: var(--parchment-dim); }
 .side-foot code { word-break: break-all; }
 .app-main { min-width: 0; }

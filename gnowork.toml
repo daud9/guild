@@ -1,0 +1,7 @@
+# gnowork.toml — marks this repository as a Gno workspace so the toolchain
+# resolves package imports from the local tree first, falling back to a
+# remote chain only when a package is not present locally. This lets the
+# example realm import the governance library from this repo during
+# `gno test` without the library being deployed yet. It has no
+# configuration options and does not affect deployment: the library
+# itself carries no `replace` directive and remains deployable.
