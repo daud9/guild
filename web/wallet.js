@@ -4,7 +4,10 @@
 (function () {
   "use strict";
   const cfg = window.GUILD_CONFIG || {};
-  const REALM = cfg.realmPath || "";
+  // The active realm comes from realms.js (header selector, ?realm= query
+  // parameter, or stored choice). config.js's realmPath is the production
+  // default and is used only when realms.js is absent.
+  const REALM = (window.GUILD_REALM && window.GUILD_REALM.path) || cfg.realmPath || "";
   const SITE_NAME = "Guild";
   // Gas settings, verified by the v4 UI test (2026-12-04, Adena 1.23.0):
   // guild3 calls use up to ~7.7M gas (Vote), so GAS_WANTED 10M leaves

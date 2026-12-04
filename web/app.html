@@ -45,11 +45,19 @@
           <span></span><span></span>
         </button>
         <h1 class="top-title" id="top-title">Dashboard</h1>
+        <div class="realm-picker">
+          <label for="realm-select">Realm</label>
+          <select id="realm-select">
+            <option value="guild3">guild3 (production)</option>
+            <option value="guild4">guild4 (preview)</option>
+          </select>
+        </div>
         <div class="wallet">
           <span id="wallet-addr" class="mono-small"></span>
           <button id="wallet-btn" class="btn btn-primary btn-sm" type="button">Connect Adena</button>
         </div>
       </header>
+      <p id="realm-note" class="realm-note" role="status" hidden></p>
       <p id="data-note" class="data-note" role="status"></p>
       <main id="view" tabindex="-1"></main>
     </div>
@@ -57,6 +65,7 @@
   <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
+  <script src="realms.js"></script>
   <script src="wallet.js"></script>
   <script src="app.js"></script>
 </body>

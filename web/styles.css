@@ -94,8 +94,14 @@ p { margin: 0; }
 .side-foot { margin-top: auto; font-size: 0.78rem; color: var(--parchment-dim); }
 .side-foot code { word-break: break-all; }
 .app-main { min-width: 0; }
-.app-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; padding: 14px clamp(16px, 3vw, 36px); background: rgba(21, 17, 14, 0.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.app-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px clamp(16px, 3vw, 36px); background: rgba(21, 17, 14, 0.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .top-title { font-size: 1.35rem; flex: 1; }
+/* Realm picker: compact, same ink/parchment language as the rest of the app.
+   The select is small because it is a utility control, not a form field. */
+.realm-picker { display: flex; align-items: center; gap: 8px; }
+.realm-picker label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--parchment-dim); }
+.realm-picker select { width: auto; padding: 7px 10px; font-size: 0.85rem; font-weight: 600; border-radius: 999px; cursor: pointer; }
+.realm-note { padding: 10px clamp(16px, 3vw, 36px); font-size: 0.88rem; font-weight: 600; color: var(--brass); background: rgba(214, 169, 65, 0.1); border-bottom: 1px solid rgba(214, 169, 65, 0.35); }
 .wallet { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .menu-btn { display: none; background: none; border: 1px solid var(--line); border-radius: 10px; width: 44px; height: 44px; padding: 0; cursor: pointer; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
 .menu-btn span { display: block; width: 20px; height: 2px; background: var(--parchment); }

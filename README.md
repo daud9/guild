@@ -22,8 +22,9 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 - `guild3/gnomod.toml`: package metadata (`gno.land/r/nym-sheik001/guild3`)
 - `guild3/guild3.gno`: realm logic and `Render` output
 - `guild3/guild3_test.gno`: unit tests (31 tests)
+- `guild4/`: the next realm version (Stage B1.5, NOT deployed) — `guild4.gno`, `guild4_test.gno` (34 tests), `gnomod.toml` (`gno.land/r/nym-sheik001/guild4`), `README.md`, `MIGRATION.md`, `DEPLOY.md`. Imports and uses the Governance Library. See [Guild4](#guild4-stage-b15) below.
 - `guild/gnomod.toml`, `guild/guild.gno`, `guild/guild_test.gno`: the previous realm (guild2), kept for history
-- `p/governance/v1/`: the reusable governance library (Stage B1, not yet deployed) — `governance.gno`, `governance_test.gno` (16 tests), `README.md`, `INTEGRATION.md`
+- `p/governance/v1/`: the reusable governance library (Stage B1, deployed) — `governance.gno`, `governance_test.gno` (16 tests), `README.md`, `INTEGRATION.md`, `DEPLOY.md`
 - `examples/governance-example/`: a minimal realm showing how to import the library (local demonstration only, not deployed)
 - `gnowork.toml`: workspace file so `gno test` resolves the library locally during development
 - `deploy.sh`: gnokey deployment script (`./deploy.sh <package-dir> <key> <chain-id> <rpc>`)
@@ -53,6 +54,7 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 - `gno test ./guild3` passes (31 tests). `gno lint ./guild3` is clean.
 - **Stage A deployed** (2026-12-04): membership-aware UI, proposal Execute labels, wallet in-flight guard. Production deployment `dpl_u46KgksQHQAMDnAuxW5M4gysLsrd`, main `4e7b569`.
 - **Stage B1 (Governance Library) — deployed on Onyx testnet 2026-12-04.** Transaction `qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163, gas used 20,857,813. Actual cost 1,495,200 ugnot (gas fee ~20,858 + storage deposit ~1,474,342); deployer balance 2,742,643 → 1,247,443 ugnot. Verified live: `QuorumNeeded(5, 40, 2)` → `2`, `Outcome(3, 0, 2)` → `true`, `Status(false, false, 100, 101, 3, 0, 2)` → `"passed (ready to execute)"`, `Outcome(1, 1, 2)` → `false`. See [Governance Library](#governance-library-stage-b1).
+- **Stage B1.5 (Guild4) — built and tested locally, NOT deployed.** Guild4 (`gno.land/r/nym-sheik001/guild4`) is a new realm built from the guild3 source, importing and using the Governance Library. 34 tests pass (31 ported + 3 new library-integration tests). Dry-run simulation succeeds (gas used 62,619,112). **Deployment is blocked on funding**: the deployer balance (1,247,443 ugnot) is likely insufficient for the estimated cost. Production stays on guild3. See [Guild4](#guild4-stage-b15) and `guild4/DEPLOY.md`.
 
 ## Governance Library (Stage B1)
 
@@ -66,7 +68,14 @@ payout logic.
 - **Package path (published):** `gno.land/p/nym-sheik001/governance/v1` (package name `governance`, version `v1`). Deployed 2026-12-04, transaction `qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163.
 - **Exported functions:** `QuorumNeeded`, `Outcome`, `Status`, `ValidateConfig`. Full API reference, import example, versioning, and security notes: `p/governance/v1/README.md`.
 - **Tests:** 16 library tests, 0 failures (`gno test ./p/governance/v1`). 5 example-realm tests, 0 failures (`gno test ./examples/governance-example`), proving a separate realm can import and call the library locally.
-- **Guild integration:** not yet applied (see `p/governance/v1/INTEGRATION.md`). The library is published, so the integration is now actionable, but it requires deploying a new realm version — a separate decision. After that, `quorumNeeded()` and `statusOf()` can be replaced with library calls; `Execute`'s two checks stay explicit because their panic messages are tested.
+- **Guild integration:** applied in guild4 (Stage B1.5, not deployed). Guild4
+  (`gno.land/r/nym-sheik001/guild4`) imports the library and delegates
+  `quorumNeeded()` to `governance.QuorumNeeded()`, `statusOf()` to
+  `governance.Status()`, the Execute outcome check to `governance.Outcome()`
+  (with the reason mapped to guild3's exact panic messages), and validates its
+  config with `governance.ValidateConfig()` in `init()`. Guild3 itself does
+  not import the library (its path is immutable). See `guild4/README.md` and
+  `p/governance/v1/INTEGRATION.md`.
 - **Namespace verified:** the deployer (`g1yy8rdwhmmqjh7jk4dgqjp62k39h64xjjtf2e2m`) is authorized for `nym-sheik001` on Onyx (confirmed on-chain via `r/sys/names.IsAuthorizedAddressForNamespace`), and the exact path was confirmed free before publication.
 - **App page:** the Governance Library is in the side menu under "Gno Infrastructure" (`#/governance`), with its package path, API, import example, test status, and deployment status. The page now says "Deployed" with the transaction hash.
 
@@ -79,6 +88,34 @@ give the same answer, in any realm, with no storage to keep in sync.
 Persistent application state (members, proposals, votes, treasury)
 belongs in a `/r/` realm, which owns its storage and authorization.
 The library computes; the realm decides and stores.
+
+## Guild4 (Stage B1.5)
+
+Guild4 is the next version of the Guild realm, at
+`gno.land/r/nym-sheik001/guild4`. It is built from the guild3 source as the
+functional baseline and imports the Governance Library. **It is NOT deployed,
+and the production frontend still points at guild3.**
+
+- **What changed:** `quorumNeeded()` delegates to `governance.QuorumNeeded()`,
+  `statusOf()` delegates to `governance.Status()`, the Execute outcome check
+  uses `governance.Outcome()` (reason mapped to guild3's exact panic messages),
+  and `init()` validates the config with `governance.ValidateConfig()`.
+  Membership, voting, treasury, bounty, and authorization rules are unchanged.
+  Full details: `guild4/README.md`.
+- **Tests:** 34 tests pass (31 ported from guild3 + 3 new library-integration
+  tests). All other suites still pass: guild3 31, library 16, example 5.
+  `gno lint ./guild4` is clean.
+- **Migration:** guild4 starts empty. Guild3's state does not transfer
+  automatically. See `guild4/MIGRATION.md` for the plan, the current guild3
+  state snapshot, what can be reconstructed, what requires explicit migration,
+  and the verification checklist before any frontend cutover.
+- **Deployment:** see `guild4/DEPLOY.md`. Dry-run simulation succeeds (gas
+  used 62,619,112, gas-wanted 70,000,000). **Blocked on funding**: the deployer
+  balance (1,247,443 ugnot) is likely insufficient for the estimated total
+  cost. Fund the deployer via the Onyx faucet before deploying.
+- **Frontend:** the app has a realm selector (guild3 production / guild4
+  preview) so guild4 can be previewed when it exists. Production defaults to
+  guild3 and `web/config.js` is unchanged.
 
 ## Live deployment
 - **Site:** https://guild-cyan.vercel.app (Vercel project `guild`; production deployment `dpl_u46KgksQHQAMDnAuxW5M4gysLsrd`, main `4e7b569`)

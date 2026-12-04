@@ -4,7 +4,11 @@
   "use strict";
   const cfg = window.GUILD_CONFIG || {};
   const RPC = cfg.rpcUrl || "https://rpc.onyx.testnets.gno.land:443";
-  const REALM = cfg.realmPath || "";
+  // The active realm comes from realms.js (header selector, ?realm= query
+  // parameter, or stored choice). config.js's realmPath is the production
+  // default and is used only when realms.js is absent.
+  const REALM = (window.GUILD_REALM && window.GUILD_REALM.path) || cfg.realmPath || "";
+  const IS_PREVIEW = !!(window.GUILD_REALM && window.GUILD_REALM.preview);
   const $ = (s) => document.querySelector(s);
 
   // ---------- DOM helper ----------
@@ -115,7 +119,12 @@
       $("#data-note").textContent = "Live data from the realm on Onyx testnet.";
     } catch (err) {
       data.error = err.message || String(err);
-      $("#data-note").textContent = "Live data unavailable (" + data.error + "). Nothing is shown from sample data.";
+      // guild4 is a preview of a realm that may not be deployed yet. Say so
+      // plainly instead of leaving a bare RPC error: an empty state here is
+      // expected, not a broken app.
+      $("#data-note").textContent = IS_PREVIEW
+        ? "guild4 preview: live data unavailable (" + data.error + "). The guild4 realm may not be deployed yet — switch back to guild3 (production) to see live data."
+        : "Live data unavailable (" + data.error + "). Nothing is shown from sample data.";
     }
     render();
   }
@@ -529,10 +538,22 @@
     });
     $("#top-title").textContent = TITLES[r.name];
     $("#realm-label").textContent = REALM.replace("gno.land/", "") || "not set";
+    const realmNote = $("#realm-note");
+    if (realmNote) {
+      if (IS_PREVIEW) {
+        realmNote.hidden = false;
+        realmNote.textContent = "Preview — you are viewing guild4, not production. guild4 is the next realm version; it is not the live guild. Membership, proposals, and bounties shown here (if any) are guild4's, not guild3's.";
+      } else {
+        realmNote.hidden = true;
+        realmNote.textContent = "";
+      }
+    }
     const view = $("#view");
     view.replaceChildren(VIEWS[r.name](r.arg));
     if (data.error && !data.loaded) {
-      view.prepend(h("p", { class: "empty" }, "Could not load realm data: " + data.error));
+      view.prepend(h("p", { class: "empty" }, IS_PREVIEW
+        ? "Could not load guild4 data: " + data.error + " The guild4 realm may not be deployed yet."
+        : "Could not load realm data: " + data.error));
     }
     $("#shell").classList.remove("nav-open");
     $("#menu-btn").setAttribute("aria-expanded", "false");
