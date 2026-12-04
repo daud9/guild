@@ -54,7 +54,7 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 - **Realm:** `gno.land/r/nym-sheik001/guild3` on Onyx testnet (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`)
 - **Realm address (treasury):** `g19rl5nxga0jcd6j6ms55tta2qu37h7034lvel7m`
 - **Deploy transaction:** `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=` at block 1613035 (gas used 51,497,277).
-- **Treasury:** funded with 10,000 ugnot (`XpsIC3ibDUwD/VkxMIMmVLWidiYm+aU9/kaSY5desTQ=`, block 1613096).
+- **Treasury:** funded with 10,000 ugnot (`XpsIC3ibDUwD/VkxMIMmVLWidiYm+aU9/kaSY5desTQ=`, block 1613096). After proposal 2 executed, 9,000 ugnot remain (1,000 paid to carol).
 - **Members (5):** alice, bob, carol (founders), dave (vouched in), tester (applied and vouched in during the UI test).
 - `guild2` (`gno.land/r/nym-sheik001/guild2`) stays on-chain for history. Its rules are documented in `guild/`. The first `guild` realm remains on-chain with uncallable non-crossing functions and is superseded.
 
@@ -83,10 +83,12 @@ Tested 2026-12-04 with gnokey on the Onyx testnet (chain `onyx-1`). Hashes are b
 | Vote yes (proposal 2) | bob | 1613101 | `bRn+v3V+Ol68x6c+/pdoOEAryTGR8XCMPLzaFA6McZ8=` |
 | Vote yes (proposal 2) | carol | 1613102 | `YboVEjbrfYxLncSNTTHWTkuMWYruQWAh5Cewslm1tMY=` |
 | Vote yes (proposal 2) | alice | 1613106 | `NQr0wuS6vna6GYJBn8+A0DNzviDbqAox5jgMzeZeA+g=` |
+| Execute proposal 1 (signal) | deployer | 1614112 | `J4zBTG6H0Iij/uDyPS/5x110/I2NcVqo3M/tQ75Wesk=` |
+| Execute proposal 2 (bounty payout) | deployer | 1614113 | `dS1Xp2q80Mn2RRLuXkR0X8Ctbm6TuD+DAe6W0p/b8fc=` |
 | Vouch for tester (2nd, admits tester) | bob | 1613365 | `uNR3R8kqe5RZRg5lEuUJXdq8bLnJD2TFEbyWJQsxha0=` |
 
 - **Request bounty payout with an empty treasury fails as expected:** before the treasury was funded, `RequestBountyPayout` as alice aborted with `reward exceeds treasury balance` (no transaction hash; the call was rejected in simulation).
-- **Execute (proposals 1 and 2):** both received 3 yes / 0 no (quorum 2). Their voting windows close at blocks 1614072 (proposal 1) and 1614098 (proposal 2). Execution runs after the window closes; the outcome (carol +1,000 ugnot, bounty 1 "paid") is recorded in the final report.
+- **Execute (proposals 1 and 2):** both received 3 yes / 0 no (quorum 2) and were executed by the deployer after their voting windows closed (proposal 1 at block 1614112, proposal 2 at block 1614113). Proposal 2 paid 1,000 ugnot from the realm treasury to carol (treasury 10,000 → 9,000 ugnot; carol's balance 3,090,300 ugnot). Bounty 1's state is `paid` in `Render`. Re-executing either proposal fails with `already executed`.
 - **Negative tests (all failed with the exact contract message, no state change):**
   - Propose title `"<b>x</b>"` → `title contains disallowed characters`
   - Propose payout recipient `"bob"` → `invalid recipient address`
