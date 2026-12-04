@@ -192,4 +192,18 @@
       })
       .catch(showLiveError);
   }
+
+  // Exposed for wallet.js: reload live realm state after a transaction.
+  window.guildReload = function () {
+    if (config.useSampleData || isPlaceholder) return Promise.resolve();
+    note.textContent = "Refreshing live data from the realm…";
+    return loadLive()
+      .then((live) => {
+        memberAddrs = live.members;
+        proposals = live.proposals;
+        note.textContent = "Live data from the realm on Onyx testnet.";
+        refresh();
+      })
+      .catch(showLiveError);
+  };
 })();
