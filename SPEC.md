@@ -59,9 +59,11 @@ Bounty states: `open` → `claimed` → `submitted` → `payout-pending` → `pa
 
 ## Verification status
 - Written against the APIs used by the deployed `guild2`: `realm` and `cross`, `cur.Previous()`, `banker.NewBanker`, `avl.Tree`, `runtime.ChainHeight`, and the `uassert` and `testing` helpers.
-- **Not yet compiled or tested.** Check these on the Onyx toolchain first:
-  - `chain.Emit` signature
-  - `banker.BankerTypeReadonly` and its `GetCoins` method
-  - `strconv.FormatBool`
-  - `avl.Tree{}` zero-value reset in tests
-  - `string(rune(...))` conversion in the vouch-limit test
+- **Compiled and tested 2026-12-04 on the Onyx toolchain (Gno v1.8.1, Go 1.25.9):** `gno test ./guild3` passes (31 tests), `gno lint ./guild3` is clean. Deployed to Onyx testnet the same day (tx `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=`, block 1613035); the full flow was verified on-chain with gnokey and in a real browser with Adena (see README.md "Test transactions").
+- Items checked during that work, all confirmed:
+  - `chain.Emit` signature matches `Emit(typ string, attrs...string)`; the code calls `chain.Emit(evt, kv...)`.
+  - `banker.BankerTypeReadonly` and its `GetCoins` method both exist. One fix was needed: `treasuryUgnot` used `banker.NewBanker(banker.BankerTypeReadonly)`, but v1.8.1 `NewBanker` takes `(BankerType, realm)` and panics on Readonly, so it now uses `banker.NewReadonlyBanker()`. `Execute` already used `NewBanker(BankerTypeRealmSend, cur)` correctly.
+  - `strconv.FormatBool` exists.
+  - `avl.Tree{}` zero value works for resetting state in tests.
+  - `string(rune(...))` works in `TestVouchLimitPerMember`.
+  - `unsafe.CurrentRealm()` exists (used in the final test to capture the realm address).

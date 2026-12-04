@@ -6,13 +6,22 @@
   const cfg = window.GUILD_CONFIG || {};
   const REALM = cfg.realmPath || "";
   const SITE_NAME = "Guild";
-  const GAS_FEE = 1;          // confirm for the Onyx network
-  const GAS_WANTED = 10000000; // guild3 calls use up to ~7.7M gas (Vote); 3M ran out of gas
+  // Gas settings, verified by the v4 UI test (2026-12-04, Adena 1.23.0):
+  // guild3 calls use up to ~7.7M gas (Vote), so GAS_WANTED 10M leaves
+  // headroom; 3M ran out of gas on Join. GAS_FEE 1 is what Adena accepted
+  // for every UI transaction that landed on-chain (Propose #3, Vote,
+  // PostBounty, Apply, Vouch, Claim, SubmitWork, RequestBountyPayout).
+  // Adena displays its own storage deposit / network fee in the approval
+  // popup, which may differ from these site-passed values. Do not change
+  // these without fresh on-chain evidence.
+  const GAS_FEE = 1;
+  const GAS_WANTED = 10000000;
 
   const btn = document.getElementById("wallet-btn");
   const addrEl = document.getElementById("wallet-addr");
   const listeners = [];
   let address = null;
+  let pending = false; // one transaction at a time; blocks duplicate submissions
 
   function adena() {
     return typeof window.adena !== "undefined" && window.adena ? window.adena : null;
@@ -61,11 +70,17 @@
   }
 
   // Sends one realm call. Arguments are strings; the realm parses them by type.
+  // Rejects a second call while one is in flight, so a double-click cannot
+  // submit the same action twice. The hash is shown only when Adena returns
+  // one; "submitted" means broadcast, and the reload afterwards shows the
+  // on-chain result.
   async function tx(func, args, label) {
     const name = label || func;
     if (!address) return toast("Connect Adena first.", "error");
+    if (pending) return toast("A transaction is already in progress. Please wait for it to finish.", "error");
     const a = adena();
     if (!a) return toast("Adena wallet not found.", "error");
+    pending = true;
     toast(name + ": waiting for approval in Adena…", "info");
     try {
       const res = await a.DoContract({
@@ -86,6 +101,8 @@
       toast(name + " done.", "ok");
     } catch (err) {
       toast(name + " failed: " + (err.message || err), "error");
+    } finally {
+      pending = false;
     }
   }
 

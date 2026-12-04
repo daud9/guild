@@ -50,7 +50,7 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 - `gno test ./guild3` passes (31 tests). `gno lint ./guild3` is clean.
 
 ## Live deployment
-- **Site:** https://guild-cyan.vercel.app (Vercel project `guild`; production deployment ID recorded on publish)
+- **Site:** https://guild-cyan.vercel.app (Vercel project `guild`; production deployment `dpl_931ziWVx9S2X3DWaHJgSAwXjz196`, main `c7e705e`)
 - **Realm:** `gno.land/r/nym-sheik001/guild3` on Onyx testnet (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`)
 - **Realm address (treasury):** `g19rl5nxga0jcd6j6ms55tta2qu37h7034lvel7m`
 - **Deploy transaction:** `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=` at block 1613035 (gas used 51,497,277).
@@ -104,10 +104,10 @@ Tested 2026-12-04 with gnokey on the Onyx testnet (chain `onyx-1`). Hashes are b
 The app lives at `web/app.html` (the landing page is `web/index.html`). It has six pages:
 
 1. **Dashboard** — active members, quorum, open proposals, total paid out, your membership status, and recent proposals.
-2. **Proposals** — all proposals with filters (all, open, passed, failed, executed, cancelled). Click a proposal for its detail: votes, quorum, deadline, proposer, amount, and the Vote / Cancel / Execute actions.
+2. **Proposals** — all proposals with filters (all, open, passed, failed, executed, cancelled). Click a proposal for its detail: votes, quorum, deadline, proposer, amount, and the Vote / Cancel / Execute actions. The Execute button reads "Execute payout" for treasury payouts and "Execute proposal" for other kinds, and is disabled until the proposal has passed.
 3. **New proposal** — create a proposal. Switch between the three types: Signal poll (no funds), Payout from treasury (recipient + amount), and Remove a member (pick a member).
 4. **Tavern bounties** — post a bounty (title, description, reward), and the bounty list with Claim / Cancel / Reopen / Submit work / Request payout actions depending on state and who you are.
-5. **Members** — the member list, pending applicants with their vouch counts and a Vouch button, and Join (founding) / Apply for membership / Leave actions.
+5. **Members** — the member list, pending applicants with their vouch counts and a Vouch button, and membership actions that match your state: Join during founding, Apply after founding, your pending-application status with its vouch count, or Leave if you are a member. Disconnected wallets see a connect prompt instead of actions.
 6. **Rules & docs** — the rules in brief and the gnokey command-line equivalent.
 
 To use it:

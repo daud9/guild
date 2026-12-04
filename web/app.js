@@ -124,6 +124,14 @@
   // ---------- helpers ----------
   const me = () => (window.guildWallet ? window.guildWallet.address : null);
   const isMember = (a) => !!a && data.members.includes(a);
+  const myApplication = (a) => (a ? data.applicants.find((x) => x.addr === a) || null : null);
+  // Render() does not expose the contract's foundingDone flag. Founding closes
+  // when the third member joins, so fewer than 3 active members means founding
+  // is (almost certainly) still open. Edge case: if members leave after
+  // founding, the count can drop below 3 while founding stays closed on-chain;
+  // the chain remains the authority and a Join then fails with the vouch
+  // message, which the wallet surfaces as an error toast.
+  const foundingOpen = () => data.memberCount < 3;
   const short = (a) => (a ? a.slice(0, 10) + "…" + a.slice(-6) : "");
   const tx = (func, args, label) => window.guildWallet.tx(func, args, label);
   const notify = (msg, kind) => window.guildWallet.toast(msg, kind);
@@ -137,7 +145,12 @@
     return m ? Number(m[1]) : 0;
   };
   const pill = (text, cls) => h("span", { class: "pill " + (cls || "") }, text);
-  const btn = (label, onclick, cls) => h("button", { class: "btn " + (cls || "btn-ghost") + " btn-sm", type: "button", on: { click: onclick } }, label);
+  const btn = (label, onclick, cls, opts) => {
+    const props = { class: "btn " + (cls || "btn-ghost") + " btn-sm", type: "button", on: { click: onclick } };
+    if (opts && opts.disabled) props.disabled = true;
+    if (opts && opts.title) props.title = opts.title;
+    return h("button", props, label);
+  };
   const card = (...kids) => h("article", { class: "card" }, kids);
   const empty = (msg) => h("p", { class: "empty" }, msg);
   const note = (msg) => h("p", { class: "note" }, msg);
@@ -171,6 +184,7 @@
     let status;
     if (!addr) status = "Connect Adena to vote, post bounties, or apply for membership.";
     else if (isMember(addr)) status = "You are a member. Vote on open proposals or claim a bounty.";
+    else if (myApplication(addr)) status = "Your membership application is pending — " + myApplication(addr).vouches + "/" + myApplication(addr).needed + " vouches.";
     else status = "You are not a member yet. Apply from the Members page to request vouches.";
 
     return h("div", { class: "stack-lg" },
@@ -236,9 +250,26 @@
     if (open && addr && addr === p.proposer && t.yes + t.no === 0) {
       actions.push(btn("Cancel proposal", () => tx("Cancel", [id], "Cancel proposal")));
     }
-    if ((p.status || "").startsWith("passed")) {
-      actions.push(btn("Execute payout", () => tx("Execute", [id], "Execute"), "btn-primary"));
+    // Execute label follows the proposal kind: only treasury payouts say
+    // "Execute payout". The button is shown for every proposal but enabled
+    // only when the realm reports it passed; otherwise it is disabled with
+    // the reason, so execution is never offered when the contract would
+    // reject it. The chain remains the authority.
+    const isPayoutKind = p.kind === "payout" || p.kind === "bounty";
+    const executeLabel = isPayoutKind ? "Execute payout" : "Execute proposal";
+    const passed = (p.status || "").startsWith("passed");
+    let executeTitle = "";
+    if (!passed) {
+      if (open) executeTitle = "Voting is still open. Execution opens after the deadline if the proposal passes.";
+      else if ((p.status || "").startsWith("failed")) executeTitle = "This proposal did not pass, so it cannot be executed.";
+      else if (p.status === "cancelled") executeTitle = "This proposal was cancelled.";
+      else if (p.status === "executed") executeTitle = "This proposal has already been executed.";
+      else executeTitle = "This proposal cannot be executed.";
     }
+    actions.push(btn(executeLabel,
+      passed ? () => tx("Execute", [id], "Execute") : () => {},
+      "btn-primary",
+      passed ? undefined : { disabled: true, title: executeTitle }));
     return h("div", { class: "stack-lg" },
       h("div", { class: "detail-head" },
         h("span", { class: "mono-small" }, "#" + id), pill(p.kind), pill(p.status || "", statusClass(p))),
@@ -309,14 +340,36 @@
   function vMembers() {
     const addr = me();
     const member = isMember(addr);
-    const joinBtns = h("div", { class: "row-actions" },
-      btn("Join (founding)", () => tx("Join", [], "Join"), "btn-primary"),
-      btn("Apply for membership", () => tx("Apply", [], "Apply")),
-      member ? btn("Leave guild", () => tx("Leave", [], "Leave")) : null);
+    const application = myApplication(addr);
+    // Membership controls are driven by realm data, not frontend-only state.
+    // Exactly one of: connect prompt, member state, pending application,
+    // founding join, or apply. Founding join is never offered once founding
+    // is closed, and an applicant sees their real pending status, not
+    // another Apply button.
+    let statusNote;
+    let actions = [];
+    if (!data.loaded && !data.error) {
+      statusNote = "Loading membership data…";
+    } else if (data.error && !data.loaded) {
+      statusNote = "Membership data could not be loaded: " + data.error;
+    } else if (!addr) {
+      statusNote = "Connect Adena to see your membership status and apply.";
+    } else if (member) {
+      statusNote = "You are a member of the guild.";
+      actions.push(btn("Leave guild", () => tx("Leave", [], "Leave")));
+    } else if (application) {
+      statusNote = "Your application is pending — " + application.vouches + "/" + application.needed + " vouches. Two member vouches admit you.";
+    } else if (foundingOpen()) {
+      statusNote = "Founding is open — the first three members join directly.";
+      actions.push(btn("Join (founding)", () => tx("Join", [], "Join"), "btn-primary"));
+    } else {
+      statusNote = "Founding is closed. Apply and get vouches from two members.";
+      actions.push(btn("Apply for membership", () => tx("Apply", [], "Apply"), "btn-primary"));
+    }
     return h("div", { class: "stack-lg" },
       card(h("h2", { class: "card-title" }, "Membership"),
-        note("Founders join directly. After that, applicants need vouches from two members."),
-        joinBtns),
+        note(statusNote),
+        actions.length ? h("div", { class: "row-actions" }, actions) : null),
       h("section", { class: "stack" },
         h("h2", { class: "section-title" }, "Members (" + data.members.length + ")"),
         data.members.length
