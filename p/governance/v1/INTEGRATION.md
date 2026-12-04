@@ -5,18 +5,20 @@ calculations to the governance library and records the integration
 status. It is the authoritative record of what Guild uses, what it
 does not, and why.
 
-## Status: PENDING — library not yet deployed
+## Status: DEPLOYED — integration is the next step
 
-Guild does **not** import `gno.land/p/nym-sheik001/governance/v1` yet.
-The library is written and tested locally, but it is not published
-on-chain. Guild cannot import a package that does not exist on-chain,
-and introducing the import now would break the realm (the import
-would fail to resolve at deploy time and the realm could not be
-re-deployed). The integration below is therefore a documented pending
-step, to be applied after the library is published.
+**The library is published.** `gno.land/p/nym-sheik001/governance/v1`
+was deployed on Onyx testnet on 2026-12-04, transaction
+`qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163, gas
+used 20,857,813. The package resolves on-chain and its functions
+return correct results when queried.
 
-Do not add the import until the package is deployed and its path is
-verified on Onyx.
+Guild does **not** import the library yet. The integration below is
+now actionable (the package exists), but it is still a separate
+decision: applying it requires deploying a new realm version (a
+realm's path is immutable, so this means deploying `guild4` under a
+new path and updating the frontend config — it is not a free
+in-place upgrade).
 
 ## What can be replaced
 

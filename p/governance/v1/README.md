@@ -140,16 +140,21 @@ are not tests against a deployed package.
 
 ## Deployment status
 
-**Not yet deployed.** The package is written, tested locally, and
-ready for review. Publication is a separate, deliberate step because
-a `/p/` package is immutable after publication: the code at a given
-path can never be changed, only superseded by a new versioned path.
+**Deployed on Onyx testnet, 2026-12-04.** Transaction
+`qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163, gas
+used 20,857,813. The package resolves on-chain and its functions
+return correct results when queried (`QuorumNeeded(5, 40, 2)` → `2`,
+`Outcome(3, 0, 2)` → `true`, `Status(false, false, 100, 101, 3, 0, 2)`
+→ `"passed (ready to execute)"`, `Outcome(1, 1, 2)` → `false`).
 
-Deployment requires the `deployer` key
-(`g1yy8rdwhmmqjh7jk4dgqjp62k39h64xjjtf2e2m`), which is verified
-authorized for the `nym-sheik001` namespace on Onyx testnet (see the
-deployment procedure in the repository README). The exact path
-`gno.land/p/nym-sheik001/governance/v1` is confirmed free.
+Actual cost: 1,495,200 ugnot total (gas fee ~20,858 ugnot plus a
+storage deposit of ~1,474,342 ugnot for the package files). Deployer
+balance went from 2,742,643 to 1,247,443 ugnot.
+
+The package is immutable now. Any change goes in a new versioned
+path (`.../governance/v2`). Guild integration (replacing
+`quorumNeeded()` and `statusOf()` with library calls) is the next
+step; see `INTEGRATION.md`.
 
 ## Versioning
 

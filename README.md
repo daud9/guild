@@ -52,7 +52,7 @@ A members-only guild realm. Members join by vouch, propose payouts, signal polls
 - **Live on Onyx testnet.** guild3 is deployed, the v4 site is deployed, and the full flow (Join, Apply, Vouch, Propose, Vote, Post bounty, Claim, Submit work, Request payout) was tested end-to-end with gnokey and in a real browser with Adena. See [Live deployment](#live-deployment) and [Test transactions](#test-transactions).
 - `gno test ./guild3` passes (31 tests). `gno lint ./guild3` is clean.
 - **Stage A deployed** (2026-12-04): membership-aware UI, proposal Execute labels, wallet in-flight guard. Production deployment `dpl_u46KgksQHQAMDnAuxW5M4gysLsrd`, main `4e7b569`.
-- **Stage B1 (Governance Library) — written and tested, not yet deployed.** See [Governance Library](#governance-library-stage-b1).
+- **Stage B1 (Governance Library) — deployed on Onyx testnet 2026-12-04.** Transaction `qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163, gas used 20,857,813. Actual cost 1,495,200 ugnot (gas fee ~20,858 + storage deposit ~1,474,342); deployer balance 2,742,643 → 1,247,443 ugnot. Verified live: `QuorumNeeded(5, 40, 2)` → `2`, `Outcome(3, 0, 2)` → `true`, `Status(false, false, 100, 101, 3, 0, 2)` → `"passed (ready to execute)"`, `Outcome(1, 1, 2)` → `false`. See [Governance Library](#governance-library-stage-b1).
 
 ## Governance Library (Stage B1)
 
@@ -63,12 +63,12 @@ membership. Any realm can import it and call its functions with
 explicit inputs; the realm keeps its own storage, authorization, and
 payout logic.
 
-- **Package path (proposed, not yet published):** `gno.land/p/nym-sheik001/governance/v1` (package name `governance`, version `v1`).
+- **Package path (published):** `gno.land/p/nym-sheik001/governance/v1` (package name `governance`, version `v1`). Deployed 2026-12-04, transaction `qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163.
 - **Exported functions:** `QuorumNeeded`, `Outcome`, `Status`, `ValidateConfig`. Full API reference, import example, versioning, and security notes: `p/governance/v1/README.md`.
 - **Tests:** 16 library tests, 0 failures (`gno test ./p/governance/v1`). 5 example-realm tests, 0 failures (`gno test ./examples/governance-example`), proving a separate realm can import and call the library locally.
-- **Guild integration:** pending (see `p/governance/v1/INTEGRATION.md`). Guild does not import the library yet because the package is not published. After publication, `quorumNeeded()` and `statusOf()` can be replaced with library calls; `Execute`'s two checks stay explicit because their panic messages are tested.
-- **Namespace verified:** the deployer (`g1yy8rdwhmmqjh7jk4dgqjp62k39h64xjjtf2e2m`) is authorized for `nym-sheik001` on Onyx (confirmed on-chain via `r/sys/names.IsAuthorizedAddressForNamespace`), and the exact path is confirmed free. The package is immutable once published, so deployment needs a final review and an explicit go-ahead.
-- **App page:** the Governance Library is in the side menu under "Gno Infrastructure" (`#/governance`), with its package path, API, import example, test status, and deployment status. The page clearly labels it "Pending deployment".
+- **Guild integration:** not yet applied (see `p/governance/v1/INTEGRATION.md`). The library is published, so the integration is now actionable, but it requires deploying a new realm version — a separate decision. After that, `quorumNeeded()` and `statusOf()` can be replaced with library calls; `Execute`'s two checks stay explicit because their panic messages are tested.
+- **Namespace verified:** the deployer (`g1yy8rdwhmmqjh7jk4dgqjp62k39h64xjjtf2e2m`) is authorized for `nym-sheik001` on Onyx (confirmed on-chain via `r/sys/names.IsAuthorizedAddressForNamespace`), and the exact path was confirmed free before publication.
+- **App page:** the Governance Library is in the side menu under "Gno Infrastructure" (`#/governance`), with its package path, API, import example, test status, and deployment status. The page now says "Deployed" with the transaction hash.
 
 ### Why /p/ for the library and /r/ for the realm
 

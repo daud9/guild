@@ -80,20 +80,34 @@ Notes:
 
 ## After deployment
 
+**Deployed 2026-12-04.** Transaction
+`qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=`, block 1615163, gas
+used 20,857,813. Verified on-chain: the package files list via
+`qfile`, and `QuorumNeeded(5, 40, 2)` → `2`, `Outcome(3, 0, 2)` →
+`true`, `Status(false, false, 100, 101, 3, 0, 2)` →
+`"passed (ready to execute)"`, `Outcome(1, 1, 2)` → `false`. (Note:
+the package took a few blocks to become queryable after the
+transaction landed; an immediate "package not found" right after
+broadcast is a propagation delay, not a failure.)
+
+Actual cost: 1,495,200 ugnot total (gas fee ~20,858 ugnot plus a
+storage deposit of ~1,474,342 ugnot). Deployer balance went from
+2,742,643 to 1,247,443 ugnot.
+
 1. Record the transaction hash and block height in this file and in
-   the repository README.
+   the repository README. (Done.)
 2. Verify the package resolves on-chain:
    `gnokey query "vm/qrender" --data "gno.land/p/nym-sheik001/governance/v1:"`
    should return the package's Render output (or at least not
-   "package not found").
+   "package not found"). (Done — `qfile` and `qeval` both resolve.)
 3. Update the Governance Library page (`web/app.js`, `vGovernance`)
    and the package README to say "Deployed" with the transaction
    hash, and update the status pill from "Pending deployment" to
-   "Deployed".
+   "Deployed". (Done.)
 4. Update `p/governance/v1/INTEGRATION.md` to record the publication
    and the Guild integration as the next step (it is a separate
    decision: it requires deploying a new realm version, not an
-   in-place upgrade).
+   in-place upgrade). (Done.)
 5. Do not edit the library source after publication. Any change goes
    in a new versioned path (`.../governance/v2`).
 

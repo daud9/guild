@@ -448,7 +448,7 @@
       h("p", { class: "eyebrow" }, "Gno Infrastructure"),
       h("div", { class: "detail-head" },
         h("h2", { class: "detail-title" }, "Governance Library"),
-        h("span", { class: "pill pill-open" }, "Pending deployment")),
+        h("span", { class: "pill pill-passed" }, "Deployed")),
       h("p", { class: "lede" }, "A small, stateless library of deterministic governance calculations for Gno realms. It holds no state, imports no realm, and makes no assumption about the caller, the treasury, or membership."),
       card(h("h2", { class: "card-title" }, "Package path"),
         h("pre", { class: "code" }, "gno.land/p/nym-sheik001/governance/v1"),
@@ -479,11 +479,11 @@
           h("li", {}, "All 31 existing Guild contract tests still pass unchanged; the realm is untouched by this milestone."),
           h("li", {}, "Full API reference, versioning, and security notes are in p/governance/v1/README.md. Guild integration mapping is in p/governance/v1/INTEGRATION.md."))),
       card(h("h2", { class: "card-title" }, "Deployment status"),
-        h("p", { class: "note" }, "Pending deployment. The package is written, tested locally, and ready for review. It is not published on-chain, and Guild does not import it yet."),
+        h("p", { class: "note" }, "Deployed on Onyx testnet, 2026-12-04. Transaction qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=, block 1615163, gas used 20,857,813. The package resolves on-chain and its functions return correct results when queried."),
         h("ul", { class: "bullets" },
-          h("li", {}, "Namespace verified: the deployer is authorized for nym-sheik001 on Onyx testnet, and the exact path is confirmed free."),
-          h("li", {}, "Publication is deliberate because a /p/ package is immutable after publication. It needs a final review and an explicit go-ahead before the addpkg transaction is sent."),
-          h("li", {}, "After publication, Guild can replace its quorumNeeded() and statusOf() with library calls; the mapping and procedure are documented in INTEGRATION.md."))));
+          h("li", {}, "Namespace verified: the deployer is authorized for nym-sheik001 on Onyx testnet, and the path was confirmed free before publication."),
+          h("li", {}, "The package is immutable now. Any change goes in a new versioned path (.../governance/v2)."),
+          h("li", {}, "Guild does not import it yet. After a new realm version is deployed, Guild can replace its quorumNeeded() and statusOf() with library calls; the mapping and procedure are documented in INTEGRATION.md."))));
   }
 
   function vRules() {
