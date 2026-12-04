@@ -1,142 +1,109 @@
-// Adena wallet integration for the Guild realm.
-// Adena (https://adena.app) is a browser-extension wallet for gno.land.
-// The site never sees private keys: every write is a transaction the user
-// approves in Adena. Nothing here is a secret.
+// Adena wallet integration. Adena (https://adena.app) is a browser-extension
+// wallet for gno.land. The site never sees private keys: every write is a
+// transaction the user approves in Adena.
 (function () {
+  "use strict";
   const cfg = window.GUILD_CONFIG || {};
   const REALM = cfg.realmPath || "";
   const SITE_NAME = "Guild";
-  const GAS_FEE = 1;          // Adena example value; confirm for the Onyx network
-  const GAS_WANTED = 3000000; // matches the Adena dapp example; confirm on testnet
+  const GAS_FEE = 1;          // confirm for the Onyx network
+  const GAS_WANTED = 10000000; // guild3 calls use up to ~7.7M gas (Vote); 3M ran out of gas
 
-  const $ = (id) => document.getElementById(id);
-  const statusEl = $("wallet-status");
-  const addrEl = $("wallet-address");
-  const connectBtn = $("wallet-connect");
-  let account = null;
+  const btn = document.getElementById("wallet-btn");
+  const addrEl = document.getElementById("wallet-addr");
+  const listeners = [];
+  let address = null;
 
-  function setStatus(msg, kind) {
-    statusEl.textContent = msg;
-    statusEl.dataset.kind = kind || "info";
+  function adena() {
+    return typeof window.adena !== "undefined" && window.adena ? window.adena : null;
   }
 
-  function isGnoAddress(s) {
-    return /^g1[a-z0-9]{38}$/.test(s);
-  }
-
-  function setAccount(addr) {
-    account = addr;
-    addrEl.textContent = addr ? addr.slice(0, 10) + "…" + addr.slice(-6) : "";
-    connectBtn.textContent = addr ? "Connected" : "Connect Adena";
-    connectBtn.disabled = !!addr;
-    document.querySelectorAll("[data-needs-wallet]").forEach((el) => {
-      el.disabled = !addr;
-    });
-  }
-
-  // Adena's response shape is {code, message, data}. Accept both nested and flat shapes.
+  // Adena responses are {code, message, data}. Accept nested and flat shapes.
   function pick(res, key) {
     if (!res) return undefined;
     if (res.data && res.data[key] !== undefined) return res.data[key];
     return res[key];
   }
 
-  function adenaAvailable() {
-    return typeof window.adena !== "undefined" && window.adena !== null;
+  function toast(msg, kind) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.dataset.kind = kind || "info";
+    el.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { el.hidden = true; }, 7000);
+  }
+
+  function setAddress(addr) {
+    address = addr || null;
+    addrEl.textContent = address ? address.slice(0, 10) + "…" + address.slice(-6) : "";
+    btn.textContent = address ? "Disconnect" : "Connect Adena";
+    listeners.forEach((fn) => fn(address));
   }
 
   async function connect() {
-    if (!adenaAvailable()) {
-      setStatus("Adena wallet not found. Install it from adena.app, then reload this page.", "error");
+    const a = adena();
+    if (!a) {
+      toast("Adena wallet not found. Install it from adena.app, then reload.", "error");
       return;
     }
     try {
-      await window.adena.AddEstablish(SITE_NAME); // register this site as a trusted domain
-      const res = await window.adena.GetAccount();
+      await a.AddEstablish(SITE_NAME);
+      const res = await a.GetAccount();
       const addr = pick(res, "address");
-      if (!addr) throw new Error("no account returned — create or unlock an account in Adena");
-      setAccount(addr);
-      setStatus("Wallet connected.", "ok");
+      if (!addr) throw new Error("no account returned. Create or unlock an account in Adena.");
+      setAddress(addr);
+      toast("Wallet connected.", "ok");
     } catch (err) {
-      setStatus("Could not connect: " + (err && err.message ? err.message : err), "error");
+      toast("Could not connect: " + (err.message || err), "error");
     }
   }
 
-  // Build a /vm.m_call message and ask Adena to sign and broadcast it.
-  async function callRealm(func, args) {
-    if (!account) {
-      setStatus("Connect your wallet first.", "error");
-      return;
-    }
-    const message = {
-      type: "/vm.m_call",
-      value: { caller: account, func: func, send: "", pkg_path: REALM, args: args }
-    };
-    setStatus("Waiting for approval in Adena…", "info");
+  // Sends one realm call. Arguments are strings; the realm parses them by type.
+  async function tx(func, args, label) {
+    const name = label || func;
+    if (!address) return toast("Connect Adena first.", "error");
+    const a = adena();
+    if (!a) return toast("Adena wallet not found.", "error");
+    toast(name + ": waiting for approval in Adena…", "info");
     try {
-      const res = await window.adena.DoContract({
-        messages: [message],
+      const res = await a.DoContract({
+        messages: [{
+          type: "/vm.m_call",
+          value: { caller: address, func: func, send: "", pkg_path: REALM, args: args || [] }
+        }],
         gasFee: GAS_FEE,
         gasWanted: GAS_WANTED
       });
-      const code = res && res.code;
-      if (code !== undefined && code !== 0) {
+      if (res && res.code !== undefined && res.code !== 0) {
         throw new Error(res.message || "transaction rejected");
       }
       const hash = pick(res, "hash");
-      setStatus("Submitted" + (hash ? " (tx " + hash + ")" : "") + ". Refreshing the dashboard…", "ok");
-      // Onyx blocks take a few seconds to finalize before the realm state changes.
+      toast(name + " submitted" + (hash ? " · tx " + String(hash).slice(0, 12) + "…" : "") + ". Refreshing…", "ok");
       await new Promise((r) => setTimeout(r, 4000));
       if (window.guildReload) await window.guildReload();
-      setStatus("Done. The dashboard shows the latest realm state.", "ok");
+      toast(name + " done.", "ok");
     } catch (err) {
-      setStatus("Transaction failed: " + (err && err.message ? err.message : err), "error");
+      toast(name + " failed: " + (err.message || err), "error");
     }
   }
 
-  // ---------- wire up the forms ----------
-  connectBtn.addEventListener("click", connect);
+  btn.addEventListener("click", () => (address ? setAddress(null) : connect()));
 
-  $("act-join").addEventListener("click", () => callRealm("Join", []));
+  window.guildWallet = {
+    get address() { return address; },
+    onChange(fn) { listeners.push(fn); },
+    tx: tx,
+    toast: toast
+  };
 
-  $("form-propose").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const title = $("propose-title").value.trim();
-    const desc = $("propose-desc").value.trim();
-    const recipient = $("propose-recipient").value.trim();
-    const amount = $("propose-amount").value.trim();
-    if (!title || title.length > 120) return setStatus("Title is required (max 120 characters).", "error");
-    if (desc.length > 500) return setStatus("Description is too long (max 500 characters).", "error");
-    if (!isGnoAddress(recipient)) return setStatus("Recipient must be a valid g1… address.", "error");
-    if (!/^[1-9][0-9]{0,11}$/.test(amount)) return setStatus("Amount must be a whole number of ugnot.", "error");
-    callRealm("Propose", [title, desc, recipient, amount]);
-  });
-
-  $("form-vote").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const id = $("vote-id").value.trim();
-    const yes = $("vote-choice").value === "yes" ? "true" : "false";
-    if (!/^[1-9][0-9]*$/.test(id)) return setStatus("Enter a valid proposal ID.", "error");
-    callRealm("Vote", [id, yes]);
-  });
-
-  $("form-execute").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const id = $("execute-id").value.trim();
-    if (!/^[1-9][0-9]*$/.test(id)) return setStatus("Enter a valid proposal ID.", "error");
-    callRealm("Execute", [id]);
-  });
-
-  $("act-refresh").addEventListener("click", () => {
-    if (window.guildReload) window.guildReload();
-  });
-
-  setAccount(null);
-  // Restore an existing connection without a prompt, if Adena already trusts this site.
-  if (adenaAvailable()) {
-    window.adena.GetAccount().then((res) => {
+  // Restore an existing connection without a prompt, if Adena already trusts the site.
+  const a = adena();
+  if (a) {
+    a.GetAccount().then((res) => {
       const addr = pick(res, "address");
-      if (addr) setAccount(addr);
+      if (addr) setAddress(addr);
     }).catch(() => {});
   }
 })();

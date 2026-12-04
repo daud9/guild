@@ -1,101 +1,158 @@
 # Guild: a minimal DAO realm for gno.land
 
-A members-only guild realm. Members join, propose payouts from the realm treasury, vote yes or no, and anyone can execute a passed proposal after voting closes.
+A members-only guild realm. Members join by vouch, propose payouts, signal polls, and member removals from the realm treasury, vote yes or no, and anyone can execute a passed proposal after voting closes. Members can also post, claim, and complete bounties in the Tavern.
+
+## Current realm: guild3
+
+`gno.land/r/nym-sheik001/guild3` is the current realm (deployed 2026-12-04, see [Live deployment](#live-deployment)). `guild/` (`guild2`) is kept on-chain and in this repo for history; it is not the live realm. The rules below describe guild3. Full specification: `SPEC.md`. Changes from guild2: `CHANGES.md`.
 
 ## Rules
-- Anyone can join (open join). Only members can propose and vote.
-- One vote per member per proposal.
-- Voting is open for `votingPeriodBlocks` (1000) blocks after a proposal is created.
-- A proposal passes with a strict yes majority and at least `quorumVotes` (2) total votes.
-- Execution sends the payout once, after the deadline.
+- **Founding:** the first three members join directly with `Join`. After that, `Join` is closed for good.
+- **Joining after founding:** an applicant calls `Apply`, then needs vouches from two distinct active members (`Vouch`). Each member may vouch at most 5 times in total.
+- **Proposals:** kinds are `payout`, `signal`, `remove`, and `bounty` (bounty payouts are created with `RequestBountyPayout`). Each member may have at most 5 open proposals at once.
+- **Voting:** open for 1000 blocks after a proposal is created. One vote per member per proposal.
+- **Quorum:** `max(2, ceil(40% of active members))`.
+- **Passing:** strictly more yes than no, and quorum met.
+- **Execution:** after the voting window closes, once, by anyone. Failed or cancelled proposals cannot execute.
+- **Cancel:** the proposer only, before the window closes and before any vote.
+- **Tavern bounties:** states `open` → `claimed` → `submitted` → `payout-pending` → `paid`. The poster cannot claim their own bounty. Payouts go through the same vote, quorum, and execute rules as any payout.
+- **Input:** titles, descriptions, and submissions use a character allowlist; markup, invisible, and bidi-control characters are rejected. Recipients must be valid `g1…` addresses and cannot be the treasury. Payout amounts and bounty rewards are checked against the treasury balance.
 
 ## Layout
-- `guild/gnomod.toml`: package metadata (set your namespace)
-- `guild/guild.gno`: realm logic and `Render` output
-- `guild/guild_test.gno`: unit tests
-- `deploy.sh`: gnokey deployment script
+- `guild3/gnomod.toml`: package metadata (`gno.land/r/nym-sheik001/guild3`)
+- `guild3/guild3.gno`: realm logic and `Render` output
+- `guild3/guild3_test.gno`: unit tests (31 tests)
+- `guild/gnomod.toml`, `guild/guild.gno`, `guild/guild_test.gno`: the previous realm (guild2), kept for history
+- `deploy.sh`: gnokey deployment script (`./deploy.sh <package-dir> <key> <chain-id> <rpc>`)
+- `SPEC.md`, `CHANGES.md`: the guild3 specification and the changes from guild2
 
 ## API
 | Function | Who | Purpose |
 |---|---|---|
-| `Join()` | anyone | become a member |
-| `Propose(title, desc, recipient, amount)` | members | create a payout proposal, returns ID |
+| `Join()` | anyone, founding only | become a member (first three) |
+| `Apply()` | anyone, after founding | apply for membership |
+| `Vouch(applicant)` | members | vouch for an applicant (two admit) |
+| `Leave()` | members | deactivate yourself |
+| `Propose(kind, title, desc, recipient, amount)` | members | create a proposal, returns ID |
 | `Vote(id, yes)` | members | vote once before the deadline |
-| `Execute(id)` | anyone | pay out a passed proposal after the deadline |
-| `Render(path)` | anyone | Markdown view of members and proposals |
+| `Cancel(id)` | proposer, before any vote | cancel an open proposal |
+| `Execute(id)` | anyone | pay out a passed proposal after the deadline, once |
+| `PostBounty(title, desc, reward)` | members | post a bounty, returns ID |
+| `ClaimBounty(id)` | members (not the poster) | claim an open bounty |
+| `SubmitWork(id, submission)` | claimer | submit work for a claimed bounty |
+| `RequestBountyPayout(id)` | members | turn a submitted bounty into a payout proposal |
+| `CancelBounty(id)` | poster | cancel an unclaimed bounty |
+| `ReopenBounty(id)` | poster | reopen a claimed or submitted bounty |
+| `Render(path)` | anyone | Markdown view of members, applicants, proposals, and bounties |
 
 ## Status
-- Code reviewed against Gno docs for: `std.GetOrigCaller`, `std.GetHeight`, `std.GetBanker(BankerTypeRealmSend)`, `SendCoins`, `avl.Tree` (`Get`, `Set`, `Iterate`), and the `std` testing helpers (`TestSetOrigCaller`, `TestSkipHeights`, `TestIssueCoins`).
-- **Live on Onyx testnet.** The realm is deployed, the site is deployed, and the full wallet flow (Connect, Join, Propose, Vote) was tested end-to-end in a real browser with Adena. See [Live deployment](#live-deployment) and [Wallet-flow test transactions](#wallet-flow-test-transactions).
+- **Live on Onyx testnet.** guild3 is deployed, the v4 site is deployed, and the full flow (Join, Apply, Vouch, Propose, Vote, Post bounty, Claim, Submit work, Request payout) was tested end-to-end with gnokey and in a real browser with Adena. See [Live deployment](#live-deployment) and [Test transactions](#test-transactions).
+- `gno test ./guild3` passes (31 tests). `gno lint ./guild3` is clean.
 
 ## Live deployment
-- **Site:** https://guild-cyan.vercel.app (Vercel project `guild`, production deployment `dpl_BuQ9NBWEN1omawr6E6CDZHwtbUgM`, commit `17ffcdd`)
-- **Realm:** `gno.land/r/nym-sheik001/guild2` on Onyx testnet (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`)
-- **Treasury:** 999,000 ugnot after proposal 1 paid 1,000 ugnot to carol.
-- **Members (5):** tester, carol, alice, bob, and the deployer (joined from the production site, step 8).
-- `guild2` is the live realm. A future `guild3` redeploy will add the security fixes (notably sanitizing `Render()` output, which currently writes member-supplied titles and descriptions unsanitized). The first `guild` realm remains on-chain with uncallable non-crossing functions and is superseded.
+- **Site:** https://guild-cyan.vercel.app (Vercel project `guild`; production deployment ID recorded on publish)
+- **Realm:** `gno.land/r/nym-sheik001/guild3` on Onyx testnet (chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`)
+- **Realm address (treasury):** `g19rl5nxga0jcd6j6ms55tta2qu37h7034lvel7m`
+- **Deploy transaction:** `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=` at block 1613035 (gas used 51,497,277).
+- **Treasury:** funded with 10,000 ugnot (`XpsIC3ibDUwD/VkxMIMmVLWidiYm+aU9/kaSY5desTQ=`, block 1613096).
+- **Members (5):** alice, bob, carol (founders), dave (vouched in), tester (applied and vouched in during the UI test).
+- `guild2` (`gno.land/r/nym-sheik001/guild2`) stays on-chain for history. Its rules are documented in `guild/`. The first `guild` realm remains on-chain with uncallable non-crossing functions and is superseded.
 
-## Wallet-flow test transactions
-Tested 2026-12-04 in a real browser with Adena 1.23.0 (built from source) on the Onyx testnet. Hashes are base64 as returned by the chain; hex equivalents are shown for convenience.
+## Test transactions
+Tested 2026-12-04 with gnokey on the Onyx testnet (chain `onyx-1`). Hashes are base64 as returned by the chain. Gas-wanted was raised to 10,000,000 for guild3 calls (they use up to ~8.6M gas; the 3,000,000 used for guild2 runs out of gas).
 
 | Action | Account | Height | Tx hash (base64) |
 |---|---|---|---|
-| Join | tester | 1607976 | `NDc2nqPyjoKxg3h9/5raLPSn/CQnS8R9D985BuDlDJU=` |
-| Propose "Test payout" (proposal 2, 1000 ugnot to carol) | tester | 1607998 | `cCRMmpwwcCkRKQ0EJCGNpUQRCZr1HwlRpWllqcFuKjk=` |
-| Vote yes (proposal 2) | alice | 1608050 | `x8BkebVeePA6meVyz686Jeh3RIb/6rnKM8SXZ+wPS/w=` |
-| Join (from the production site) | deployer | 1612162 | `uwKLc5VgsKBlSAZgx38EPCrKHK9E6NA1hkWfWj8Zh2c=` |
+| Deploy guild3 | deployer | 1613035 | `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=` |
+| Fund dave (10 GNOT) | deployer | 1613055 | `/SwAq+71a99E4cwPf9ZeQ92ByxZA4GN9WjOVsbsVkGk=` |
+| Join (founder 1) | alice | 1613059 | `itzoYkKIX7c2KQB7dpTgdqLcHGVTj90InzqjrcH0RHY=` |
+| Join (founder 2) | bob | 1613061 | `FESNDtAhqMvApi8FP4XN/YowYp4vTswAJzawx5fvvo8=` |
+| Join (founder 3) | carol | 1613062 | `x/gdhq6zmb0Mp+VaslJcHgWU8tbn7oe7R2NgT5/bOEI=` |
+| Apply | dave | 1613064 | `avGcB6OgxxHqR6jP0yLJoVW71XtGfKtHLTTKNPbHKKE=` |
+| Vouch for dave (1st) | alice | 1613065 | `Ng+N9oFo6rNLuCIXyfnHcFuLZv8WA3n47DIjRIA0g+k=` |
+| Vouch for dave (2nd, admits dave) | bob | 1613069 | `dr+xjeI6q1cCTULfXj2AbDi/bmkLiRPNRhbeNhLLGic=` |
+| Propose signal "Adopt weekly sync" (proposal 1) | alice | 1613072 | `Cl640CYAmIrp7N1amRH0ixelrF6V6oBKrEYVWm6T1ag=` |
+| Vote yes (proposal 1) | alice | 1613074 | `dWHVuyoMcTT0tK6rtS9C5bjhwxNSWQ2o9nhgwhU9Bn0=` |
+| Vote yes (proposal 1) | bob | 1613076 | `7Wy/NkmbZkujHnRBLmeZmcDVOxgmTbCLPD9RUtbMM0s=` |
+| Vote yes (proposal 1) | carol | 1613077 | `Hxo0P6CMD6zwqPx5dSEhDI7xZ58d8U7sXaFcS4yvXPU=` |
+| Post bounty "Write docs" (bounty 1, 1000 ugnot) | bob | 1613079 | `qGklgB9C4x7coLpR5po3nO9iBZpE2DOB57mrh6FFH2E=` |
+| Claim bounty 1 | carol | 1613080 | `sY5fMy/1HucxPNsy4sUnVooG6j31QR9Vj0cl6w4MTyI=` |
+| Submit work (bounty 1) | carol | 1613082 | `OPAACLtFX6wS115RYsFo4i58H7M88cYpeBH3n+nHOMo=` |
+| Fund treasury (10,000 ugnot) | deployer | 1613096 | `XpsIC3ibDUwD/VkxMIMmVLWidiYm+aU9/kaSY5desTQ=` |
+| Request bounty payout (proposal 2) | alice | 1613098 | `0ylaTHJ9/HlNDRleHsi/8+oFhSN7xf6HcaxAzqsM3D4=` |
+| Vote yes (proposal 2) | bob | 1613101 | `bRn+v3V+Ol68x6c+/pdoOEAryTGR8XCMPLzaFA6McZ8=` |
+| Vote yes (proposal 2) | carol | 1613102 | `YboVEjbrfYxLncSNTTHWTkuMWYruQWAh5Cewslm1tMY=` |
+| Vote yes (proposal 2) | alice | 1613106 | `NQr0wuS6vna6GYJBn8+A0DNzviDbqAox5jgMzeZeA+g=` |
+| Vouch for tester (2nd, admits tester) | bob | 1613365 | `uNR3R8kqe5RZRg5lEuUJXdq8bLnJD2TFEbyWJQsxha0=` |
 
-- **Execute (proposal 2) was not demonstrated:** the proposal received only 1 vote (alice yes) against a quorum of 2, so Adena's pre-simulation showed "ERROR: quorum not reached" and the transaction was never broadcast. Proposal 2 is closed, 1 yes / 0 no, not executed. A successful Execute needs a new proposal with 2 votes before its deadline.
-- Proposal 1 ("Payout to carol") was executed in v1 (2 yes / 0 no, carol +1,000 ugnot). Its execute tx hash is unrecoverable — the Onyx RPC has tx search disabled.
-- Validation checks (all errored with no transaction and no Adena popup): recipient "abc", amount "0", amount "-5", vote/execute id "abc". An empty title is blocked by the browser's native `required` validation before the site's own check runs.
-- Adena quirks observed: the approval popup renders the realm path and string arguments reversed; the site-passed `gasFee`/`gasWanted` do not match the storage deposit and network fee Adena displays; Adena simulates every transaction before approval and a simulation failure blocks the broadcast (no gas spent).
+- **Request bounty payout with an empty treasury fails as expected:** before the treasury was funded, `RequestBountyPayout` as alice aborted with `reward exceeds treasury balance` (no transaction hash; the call was rejected in simulation).
+- **Execute (proposals 1 and 2):** both received 3 yes / 0 no (quorum 2). Their voting windows close at blocks 1614072 (proposal 1) and 1614098 (proposal 2). Execution runs after the window closes; the outcome (carol +1,000 ugnot, bounty 1 "paid") is recorded in the final report.
+- **Negative tests (all failed with the exact contract message, no state change):**
+  - Propose title `"<b>x</b>"` → `title contains disallowed characters`
+  - Propose payout recipient `"bob"` → `invalid recipient address`
+  - Vote twice on proposal 1 as alice → `already voted`
+  - Join after founding as a non-member → `membership after founding is by vouch: call Apply, then get two vouches`
+  - Vouch for yourself as alice → `cannot vouch for yourself`
+  - Claim your own bounty as bob (bounty 1) → `poster cannot claim their own bounty`
+- **UI test (Adena 1.23.0, local site):** Propose (proposal 3 "UI signal test"), Vote yes on proposal 3, Post bounty (bounty 2 "UI bounty test", 500 ugnot), Apply as tester, Vouch for tester as alice, Claim bounty 2 as tester, Submit work as tester, and Request bounty payout (proposal 4) were all run from the app and verified on-chain by `Render`. The UI Propose transaction hash is `KmeX82Nd3+xaur0hs9TWbTulRwTgpN/kmu/mDy+rNeM=` (block 1613189). The other UI transaction hashes were not recovered from the chain (Onyx has no tx search); the actions are verified by the on-chain state they produced.
+- **UI validation (all errored with no transaction and no Adena popup):** markup in a title, an invalid recipient, a zero amount. A non-numeric proposal ID shows "Proposal #abc was not found."
+- **Adena notes:** the approval popup renders the realm path and string arguments reversed; the site-passed `gasFee`/`gasWanted` do not match the storage deposit and network fee Adena displays; Adena simulates every transaction before approval and a simulation failure blocks the broadcast (no gas spent). Switching accounts in Adena invalidates the site's establish; reload the page and reconnect. The site's connection can also go stale after a transaction; reload and reconnect if an action fails with "A connection has not been established."
 
-## Using the site
+## Using the app
+The app lives at `web/app.html` (the landing page is `web/index.html`). It has six pages:
+
+1. **Dashboard** — active members, quorum, open proposals, total paid out, your membership status, and recent proposals.
+2. **Proposals** — all proposals with filters (all, open, passed, failed, executed, cancelled). Click a proposal for its detail: votes, quorum, deadline, proposer, amount, and the Vote / Cancel / Execute actions.
+3. **New proposal** — create a proposal. Switch between the three types: Signal poll (no funds), Payout from treasury (recipient + amount), and Remove a member (pick a member).
+4. **Tavern bounties** — post a bounty (title, description, reward), and the bounty list with Claim / Cancel / Reopen / Submit work / Request payout actions depending on state and who you are.
+5. **Members** — the member list, pending applicants with their vouch counts and a Vouch button, and Join (founding) / Apply for membership / Leave actions.
+6. **Rules & docs** — the rules in brief and the gnokey command-line equivalent.
+
+To use it:
 1. Install [Adena](https://adena.app) and switch it to the **Onyx** testnet (Testnet Mode toggle, then the Onyx row).
-2. Open https://guild-cyan.vercel.app and click **Connect Adena**. Approve the establish request in the Adena popup.
-3. **Join the guild** to become a member (anyone can join; it costs a small storage deposit plus a network fee, roughly 0.29 GNOT).
-4. **Propose** a payout: title, description, recipient `g1…` address, amount in whole ugnot. The proposal ID is returned on-chain; the dashboard lists it.
-5. **Vote** yes or no on a proposal ID before its deadline (1000 blocks after creation).
-6. **Execute** a passed proposal after the deadline (strict yes majority, at least 2 total votes). Execution sends the payout once.
-- The dashboard reads live realm state from the Onyx RPC. If the RPC is unreachable it says so and shows no proposals rather than sample numbers.
+2. Open the site and click **Connect Adena**. Approve the establish request in the Adena popup.
+3. **Apply for membership** (Members page), then get two existing members to **Vouch** for you. Founders joined directly during the founding phase, which is now closed.
+4. **Propose**, **Vote**, **Execute**, and use the **Tavern bounties** as above. Every action is a transaction you approve in Adena.
+- The app reads live realm state from the Onyx RPC. If the RPC is unreachable it says so and shows no proposals rather than sample numbers.
 - Note: reloading the page can drop the wallet connection; click **Connect Adena** again if the button reverts to "Connect Adena".
 
 ## Known limits
-- Open join: anyone can become a member, so there is no Sybil resistance.
-- No treasury balance check before proposing; execution fails at the banker call if funds are short.
-- Proposals cannot be cancelled or amended.
-- Fixed voting period and quorum; not configurable after deployment.
 - No delegation or token-weighted voting.
+- Fixed voting period and quorum formula; not configurable after deployment.
+- The treasury holds only what is sent to the realm address; bounties are not escrowed at posting (a bounty payout is checked against the treasury when requested and again at execution).
+- The `isId` helper in `web/app.js` is defined but unused (the app uses route-based proposal IDs).
 
 ## Checklist before submission
-- [x] `gno test ./guild` passes
-- [x] Set `<your-namespace>` in `guild/gnomod.toml` (`gno.land/r/nym-sheik001/guild2`)
+- [x] `gno test ./guild3` passes (31 tests)
+- [x] `gno lint ./guild3` is clean
+- [x] Set the namespace in `guild3/gnomod.toml` (`gno.land/r/nym-sheik001/guild3`)
 - [x] Confirm `gnokey maketx addpkg` flags with `--help`
-- [x] Deploy to testnet and record the realm address
-- [x] Run join, propose, vote, and execute end-to-end with three accounts (join/propose/vote verified; execute blocked by quorum on proposal 2 — see above)
+- [x] Deploy guild3 to testnet and record the realm address and deploy hash
+- [x] Run the full flow end-to-end with gnokey (join, apply, vouch, propose, vote, bounty, submit, request payout) and the negative tests
+- [x] Test the v4 site locally in Chrome with Adena (all pages, all actions, validation, responsive widths)
 - [ ] Record a 2–3 minute demo video
-- [x] Add the realm link and video link here (realm link added; video pending)
+- [x] Add the realm link and the live site link here
 
 ## Website
 
-The landing page and dashboard live in `web/`. They're static files with no build step.
+The landing page and app live in `web/`. They're static files with no build step.
 
-- `web/index.html`: landing page, feature menu, rules, dashboard, and docs
+- `web/index.html`: landing page
+- `web/app.html`: the app shell (sidebar + hash-routed pages)
+- `web/app.js`: routing, live realm data (parses `Render`), views, and form validation
+- `web/wallet.js`: Adena wallet actions (Connect, Join, Apply, Vouch, Propose, Vote, Execute, bounties) via `window.adena`
+- `web/config.js`: realm path (`gno.land/r/nym-sheik001/guild3`) and RPC URL. `useSampleData` is `false`, so the app shows live realm data only.
 - `web/styles.css`: design system (ink, parchment, ember, and brass palette; Fraunces and Manrope type)
-- `web/app.js`: mobile menu and dashboard rendering
-- `web/wallet.js`: Adena wallet actions (Connect, Join, Propose, Vote, Execute) via `window.adena`
-- `web/config.js`: realm path (`gno.land/r/nym-sheik001/guild2`) and RPC URL. `useSampleData` is `false`, so the dashboard shows live realm data only.
 
 ### Preview locally
 ```bash
 cd web && python3 -m http.server 8080
-# open http://localhost:8080
+# open http://localhost:8080 (landing) and http://localhost:8080/app.html (app)
 ```
 
 ### Deploy to GitHub and Vercel
 The repo is live at https://github.com/daud9/guild and the Vercel project `guild` is linked to it — pushes to `main` auto-deploy to production (https://guild-cyan.vercel.app). `vercel.json` points the output directory at `web/`, so no build settings are needed. The site is served with a strict Content-Security-Policy (see `vercel.json`); `script-src` includes `'wasm-unsafe-eval'` because Adena's injected script compiles a WebAssembly module.
 
 ### Before going live
-- Replace the placeholder copy in `web/index.html` with your guild's name and details.
-- Check the `gnokey maketx call` examples in the Docs section against your gnokey version.
 - Test the menu on a phone-sized screen.
+- Check the `gnokey maketx call` examples in the Rules & docs page against your gnokey version.

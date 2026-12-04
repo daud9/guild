@@ -1,209 +1,454 @@
+// Guild app: routing, live realm data, and views. Built with DOM APIs and
+// textContent, never innerHTML with user text.
 (function () {
-  // ---------- mobile menu ----------
-  const toggle = document.querySelector(".menu-toggle");
-  const menu = document.getElementById("menu");
-  toggle.addEventListener("click", () => {
-    const open = toggle.getAttribute("aria-expanded") === "true";
-    toggle.setAttribute("aria-expanded", String(!open));
-    toggle.setAttribute("aria-label", open ? "Open menu" : "Close menu");
-    menu.classList.toggle("is-open", !open);
-  });
-  menu.querySelectorAll("a").forEach((a) =>
-    a.addEventListener("click", () => {
-      toggle.setAttribute("aria-expanded", "false");
-      menu.classList.remove("is-open");
-    })
-  );
+  "use strict";
+  const cfg = window.GUILD_CONFIG || {};
+  const RPC = cfg.rpcUrl || "https://rpc.onyx.testnets.gno.land:443";
+  const REALM = cfg.realmPath || "";
+  const $ = (s) => document.querySelector(s);
 
-  // ---------- dashboard data ----------
-  const config = window.GUILD_CONFIG || {};
-  const RPC_URL = config.rpcUrl || "https://rpc.onyx.testnets.gno.land:443";
-  const REALM = config.realmPath || "";
-  const isPlaceholder = !REALM || REALM.includes("<your-namespace>");
-
-  // Sample data is clearly labeled and never presented as on-chain state.
-  // It only renders when useSampleData is explicitly true in config.js.
-  const sampleProposals = [
-    { id: "1", title: "Fund the docs sprint", amount: 5000, yes: 2, no: 1, status: "open" },
-    { id: "2", title: "Bounty for the tutorial video", amount: 2000, yes: 3, no: 0, status: "executed" },
-    { id: "3", title: "Hosting for the testnet faucet", amount: 1500, yes: 1, no: 2, status: "closed" }
-  ];
-  const sampleMembers = ["g1sample0000000000000000000000000000000000"];
-
-  const note = document.getElementById("data-note");
-  const list = document.getElementById("proposals");
-  const membersEl = document.getElementById("members");
-  const realmLink = document.getElementById("realm-link");
-  if (realmLink && config.explorerUrl) {
-    realmLink.href = config.explorerUrl;
-    realmLink.hidden = false;
-  }
-
-  let proposals = [];
-  let memberAddrs = [];
-  let filter = "all";
-
-  function render() {
-    const items = proposals.filter((p) => filter === "all" || p.status === filter);
-    if (items.length === 0) {
-      list.innerHTML = '<p class="empty">No proposals match this filter.</p>';
-      return;
+  // ---------- DOM helper ----------
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "on" && typeof v === "object") {
+        for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+      } else el.setAttribute(k, v === true ? "" : String(v));
     }
-    list.innerHTML = items
-      .map((p) => {
-        const total = p.yes + p.no;
-        const pct = total ? Math.round((p.yes / total) * 100) : 0;
-        return `
-          <article class="proposal">
-            <div class="proposal-top">
-              <span class="proposal-id">#${escapeHtml(p.id)}</span>
-              <span class="pill pill-${escapeHtml(p.status)}">${escapeHtml(p.status)}</span>
-            </div>
-            <h3>${escapeHtml(p.title)}</h3>
-            <div class="bar"><span style="width:${pct}%"></span></div>
-            <div class="bar-meta"><span>Yes ${p.yes}</span><span>No ${p.no}</span><span>${p.amount.toLocaleString()} ugnot</span></div>
-          </article>`;
-      })
-      .join("");
-  }
-
-  function renderMembers() {
-    if (!membersEl) return;
-    if (memberAddrs.length === 0) {
-      membersEl.innerHTML = '<li class="empty">No members loaded.</li>';
-      return;
+    for (const kid of kids.flat(Infinity)) {
+      if (kid === null || kid === undefined || kid === false) continue;
+      el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
     }
-    membersEl.innerHTML = memberAddrs.map((a) => `<li>${escapeHtml(a)}</li>`).join("");
+    return el;
   }
 
-  function setStats() {
-    const paid = proposals.filter((p) => p.status === "executed").reduce((n, p) => n + p.amount, 0);
-    document.getElementById("stat-members").textContent = memberAddrs.length ? memberAddrs.length : "–";
-    document.getElementById("stat-proposals").textContent = proposals.length;
-    document.getElementById("stat-paid").textContent = paid ? paid.toLocaleString() : "0";
-  }
-
-  function refresh() {
-    render();
-    renderMembers();
-    setStats();
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  }
-
-  // Parse the realm's Render() Markdown:
-  //   ## Members / - g1... (one per line)
-  //   ## Proposals / ### <id>: <title> / - Status: / - Amount: N ugnot to g1... / - Votes: Y yes, N no
-  function parseRender(md) {
-    const members = [];
-    const props = [];
-    const lines = String(md).split("\n");
-    let section = "";
-    let cur = null;
-    for (const line of lines) {
-      if (line.indexOf("## Members") === 0) { section = "members"; continue; }
-      if (line.indexOf("## Proposals") === 0) { section = "proposals"; continue; }
-      if (section === "members") {
-        const m = line.match(/^-\s+(g1[0-9a-z]+)\s*$/);
-        if (m) members.push(m[1]);
-      } else if (section === "proposals") {
-        const h = line.match(/^###\s+(\d+):\s+(.*)$/);
-        if (h) {
-          cur = { id: h[1], title: h[2].trim(), status: "open", amount: 0, yes: 0, no: 0, recipient: "" };
-          props.push(cur);
-          continue;
-        }
-        if (!cur) continue;
-        const s = line.match(/^-\s+Status:\s+(\w+)/);
-        if (s) cur.status = s[1];
-        const a = line.match(/^-\s+Amount:\s+(\d+)\s+ugnot to\s+(g1[0-9a-z]+)/);
-        if (a) { cur.amount = parseInt(a[1], 10); cur.recipient = a[2]; }
-        const v = line.match(/^-\s+Votes:\s+(\d+)\s+yes,\s+(\d+)\s+no/);
-        if (v) { cur.yes = parseInt(v[1], 10); cur.no = parseInt(v[2], 10); }
+  // ---------- validation (mirrors the contract's allowlist) ----------
+  const ALLOWED = /^[A-Za-z0-9 .,!?'"()\-:&\/+@%$;=]$/;
+  function textProblem(field, s, max, required) {
+    if (required && !s) return field + " is required.";
+    if (s.length > max) return field + " is too long (max " + max + ").";
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      if (c >= 0x80) {
+        if ((c >= 0x2000 && c <= 0x206f) || c === 0xfeff) return field + " contains disallowed characters.";
+        continue;
       }
+      if (!ALLOWED.test(ch)) return field + " contains disallowed characters.";
     }
-    return { members, proposals: props };
+    return null;
   }
+  const isGnoAddress = (s) => /^g1[a-z0-9]{38}$/.test(s);
+  const isId = (s) => /^[1-9][0-9]*$/.test(s);
 
-  // Live load: vm/qrender on the public Onyx RPC. The RPC sends
-  // Access-Control-Allow-Origin: *, so a browser can call it directly.
-  // data = base64(realmPath + ":") — the trailing colon is the empty Render subpath.
-  // The Onyx RPC intermittently drops connections (RemoteDisconnected), so
-  // retry a few times before giving up and showing the honest fallback.
-  async function loadLive() {
-    const url = RPC_URL + "/abci_query?path=vm/qrender&data=" + encodeURIComponent(btoa(REALM + ":"));
-    let lastErr = new Error("RPC fetch failed");
-    for (let attempt = 0; attempt < 3; attempt++) {
+  // ---------- data ----------
+  const data = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2, loaded: false, error: "" };
+
+  async function fetchRender() {
+    const url = RPC + "/abci_query?path=vm/qrender&data=" + encodeURIComponent(btoa(REALM + ":"));
+    let last = new Error("RPC fetch failed");
+    for (let i = 0; i < 3; i++) {
       try {
         const res = await fetch(url);
         if (!res.ok) throw new Error("RPC HTTP " + res.status);
         const json = await res.json();
         const resp = json && json.result && json.result.response;
-        // This node nests the ABCI payload under ResponseBase; older nodes
-        // flatten it, so accept either shape.
-        const data = (resp && resp.ResponseBase && resp.ResponseBase.Data) || (resp && resp.Data);
-        if (!data) throw new Error("no Render data in RPC response");
-        return parseRender(atob(data));
+        const raw = (resp && resp.ResponseBase && resp.ResponseBase.Data) || (resp && resp.Data);
+        if (!raw) throw new Error("no Render data in RPC response");
+        return atob(raw);
       } catch (err) {
-        lastErr = err;
+        last = err;
         await new Promise((r) => setTimeout(r, 800));
       }
     }
-    throw lastErr;
+    throw last;
   }
 
-  function showLiveError(err) {
-    note.textContent =
-      "Live data unavailable — could not reach the Onyx testnet RPC (" + err.message + "). " +
-      "No proposals are shown rather than sample numbers.";
-    proposals = [];
-    memberAddrs = [];
-    refresh();
+  // Parses the guild3 Render() Markdown. Titles can contain ": ", so the ID
+  // is split off first.
+  function parseRender(md) {
+    const out = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2 };
+    let section = "";
+    let cur = null;
+    for (const raw of md.split("\n")) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line.startsWith("Active members:")) {
+        const m = line.match(/Active members: (\d+)\. Quorum: (\d+)/);
+        if (m) { out.memberCount = Number(m[1]); out.quorum = Number(m[2]); }
+        continue;
+      }
+      if (line.startsWith("## ")) { section = line.slice(3); cur = null; continue; }
+      if (line.startsWith("### ")) {
+        const m = line.slice(4).match(/^(\d+): (.*)$/);
+        if (!m) { cur = null; continue; }
+        cur = { id: m[1], title: m[2] };
+        (section === "Bounties" ? out.bounties : out.proposals).push(cur);
+        continue;
+      }
+      if (section === "Members" && line.startsWith("- ")) { out.members.push(line.slice(2)); continue; }
+      if (section === "Applicants" && line.startsWith("- ")) {
+        const m = line.match(/^- (\S+) \(vouches: (\d+)\/(\d+)\)/);
+        if (m) out.applicants.push({ addr: m[1], vouches: Number(m[2]), needed: Number(m[3]) });
+        continue;
+      }
+      if (cur && line.startsWith("- ")) {
+        const idx = line.indexOf(": ");
+        if (idx > 0) cur[line.slice(2, idx).toLowerCase()] = line.slice(idx + 2);
+      }
+    }
+    return out;
   }
 
-  document.querySelectorAll(".tabs button").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", "false"));
-      btn.setAttribute("aria-selected", "true");
-      filter = btn.dataset.filter;
-      render();
-    })
-  );
-
-  if (config.useSampleData) {
-    proposals = sampleProposals;
-    memberAddrs = sampleMembers;
-    note.textContent = "Showing sample data. Set useSampleData to false in config.js to load live state.";
-    refresh();
-  } else if (isPlaceholder) {
-    note.textContent = "Set your realm path in config.js to load live state.";
-    refresh();
-  } else {
-    note.textContent = "Loading live data from the realm…";
-    refresh();
-    loadLive()
-      .then((live) => {
-        memberAddrs = live.members;
-        proposals = live.proposals;
-        note.textContent = "Live data from the realm on Onyx testnet.";
-        refresh();
-      })
-      .catch(showLiveError);
+  function applyData(d) {
+    Object.assign(data, d, { loaded: true, error: "" });
   }
 
-  // Exposed for wallet.js: reload live realm state after a transaction.
-  window.guildReload = function () {
-    if (config.useSampleData || isPlaceholder) return Promise.resolve();
-    note.textContent = "Refreshing live data from the realm…";
-    return loadLive()
-      .then((live) => {
-        memberAddrs = live.members;
-        proposals = live.proposals;
-        note.textContent = "Live data from the realm on Onyx testnet.";
-        refresh();
-      })
-      .catch(showLiveError);
+  async function reload() {
+    if (!REALM || REALM.includes("<")) {
+      data.error = "Realm path is not set in config.js.";
+      return render();
+    }
+    try {
+      applyData(parseRender(await fetchRender()));
+      $("#data-note").textContent = "Live data from the realm on Onyx testnet.";
+    } catch (err) {
+      data.error = err.message || String(err);
+      $("#data-note").textContent = "Live data unavailable (" + data.error + "). Nothing is shown from sample data.";
+    }
+    render();
+  }
+  window.guildReload = reload;
+
+  // ---------- helpers ----------
+  const me = () => (window.guildWallet ? window.guildWallet.address : null);
+  const isMember = (a) => !!a && data.members.includes(a);
+  const short = (a) => (a ? a.slice(0, 10) + "…" + a.slice(-6) : "");
+  const tx = (func, args, label) => window.guildWallet.tx(func, args, label);
+  const notify = (msg, kind) => window.guildWallet.toast(msg, kind);
+  const tally = (p) => {
+    const y = /(\d+) yes/.exec(p.votes || "");
+    const n = /(\d+) no/.exec(p.votes || "");
+    return { yes: y ? Number(y[1]) : 0, no: n ? Number(n[1]) : 0 };
   };
+  const amountOf = (p) => {
+    const m = /^(\d+) ugnot/.exec(p.amount || p.reward || "");
+    return m ? Number(m[1]) : 0;
+  };
+  const pill = (text, cls) => h("span", { class: "pill " + (cls || "") }, text);
+  const btn = (label, onclick, cls) => h("button", { class: "btn " + (cls || "btn-ghost") + " btn-sm", type: "button", on: { click: onclick } }, label);
+  const card = (...kids) => h("article", { class: "card" }, kids);
+  const empty = (msg) => h("p", { class: "empty" }, msg);
+  const note = (msg) => h("p", { class: "note" }, msg);
+
+  function statTile(label, value) {
+    return h("div", { class: "stat" }, h("span", { class: "stat-value" }, String(value)), h("small", {}, label));
+  }
+
+  // Form field helper: label wraps input, so screen readers get the name.
+  function field(label, input) {
+    return h("label", { class: "field" }, h("span", {}, label), input);
+  }
+  const input = (props) => h("input", Object.assign({ autocomplete: "off" }, props));
+  const textarea = (props) => h("textarea", Object.assign({ rows: 3 }, props));
+
+  function formRow(form, submitLabel, onSubmit) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      onSubmit(new FormData(form));
+    });
+    return form;
+  }
+
+  // ---------- views ----------
+  function vDashboard() {
+    const open = data.proposals.filter((p) => p.status === "open").length;
+    const paid = data.proposals
+      .filter((p) => p.status === "executed" && (p.kind === "payout" || p.kind === "bounty"))
+      .reduce((n, p) => n + amountOf(p), 0);
+    const addr = me();
+    let status;
+    if (!addr) status = "Connect Adena to vote, post bounties, or apply for membership.";
+    else if (isMember(addr)) status = "You are a member. Vote on open proposals or claim a bounty.";
+    else status = "You are not a member yet. Apply from the Members page to request vouches.";
+
+    return h("div", { class: "stack-lg" },
+      h("div", { class: "stat-grid" },
+        statTile("Active members", data.memberCount),
+        statTile("Quorum (votes)", data.quorum),
+        statTile("Open proposals", open),
+        statTile("Paid out (ugnot)", paid.toLocaleString())
+      ),
+      card(h("h2", { class: "card-title" }, "Your status"), note(status)),
+      h("section", { class: "stack" },
+        h("h2", { class: "section-title" }, "Recent proposals"),
+        data.proposals.length ? proposalList(data.proposals.slice(-4).reverse()) : empty("No proposals yet.")
+      )
+    );
+  }
+
+  function proposalList(list) {
+    return h("ul", { class: "list" }, list.map((p) =>
+      h("li", { class: "list-row" },
+        h("a", { href: "#/proposals/" + p.id, class: "list-title" }, "#" + p.id + " " + p.title),
+        h("span", { class: "row-meta" }, pill(p.kind), " ", pill(statusLabel(p), statusClass(p)))
+      )
+    ));
+  }
+
+  function statusLabel(p) { return p.status || "unknown"; }
+  function statusClass(p) {
+    const s = (p.status || "").split(" ")[0];
+    return s === "passed" ? "pill-passed" : s === "failed" ? "pill-failed" : "pill-" + s;
+  }
+
+  let proposalFilter = "all";
+  function vProposals(id) {
+    if (id) return vProposalDetail(id);
+    const filters = ["all", "open", "passed", "failed", "executed", "cancelled"];
+    const bar = h("div", { class: "tabs", role: "tablist" }, filters.map((f) =>
+      h("button", {
+        class: "tab", role: "tab", type: "button",
+        "aria-selected": f === proposalFilter ? "true" : "false",
+        on: { click: () => { proposalFilter = f; render(); } }
+      }, f)
+    ));
+    const list = data.proposals.filter((p) =>
+      proposalFilter === "all" || (p.status || "").startsWith(proposalFilter)
+    );
+    return h("div", { class: "stack" }, bar,
+      list.length ? proposalList(list.slice().reverse()) : empty("No proposals match this filter."));
+  }
+
+  function vProposalDetail(id) {
+    const p = data.proposals.find((x) => x.id === id);
+    if (!p) return empty("Proposal #" + id + " was not found.");
+    const t = tally(p);
+    const addr = me();
+    const member = isMember(addr);
+    const open = p.status === "open";
+    const actions = [];
+    if (open && member) {
+      actions.push(btn("Vote yes", () => tx("Vote", [id, "true"], "Vote yes"), "btn-primary"));
+      actions.push(btn("Vote no", () => tx("Vote", [id, "false"], "Vote no")));
+    }
+    if (open && addr && addr === p.proposer && t.yes + t.no === 0) {
+      actions.push(btn("Cancel proposal", () => tx("Cancel", [id], "Cancel proposal")));
+    }
+    if ((p.status || "").startsWith("passed")) {
+      actions.push(btn("Execute payout", () => tx("Execute", [id], "Execute"), "btn-primary"));
+    }
+    return h("div", { class: "stack-lg" },
+      h("div", { class: "detail-head" },
+        h("span", { class: "mono-small" }, "#" + id), pill(p.kind), pill(p.status || "", statusClass(p))),
+      h("h2", { class: "detail-title" }, p.title),
+      card(
+        h("dl", { class: "facts" },
+          fact("Votes", t.yes + " yes · " + t.no + " no"),
+          fact("Quorum", data.quorum + " votes"),
+          fact("Deadline", p.deadline || "—"),
+          fact("Proposer", p.proposer ? short(p.proposer) : "—"),
+          p.amount ? fact("Amount", p.amount) : null,
+          p.removes ? fact("Removes", short(p.removes)) : null
+        ),
+        p.description ? note(p.description) : null
+      ),
+      actions.length ? h("div", { class: "row-actions" }, actions) : (open && !member ? note("Only members can vote.") : null)
+    );
+  }
+
+  function fact(k, v) {
+    return h("div", { class: "fact" }, h("dt", {}, k), h("dd", {}, String(v)));
+  }
+
+  function vCreate() {
+    const kind = h("select", { id: "f-kind" },
+      h("option", { value: "signal" }, "Signal poll (no funds)"),
+      h("option", { value: "payout" }, "Payout from treasury"),
+      h("option", { value: "remove" }, "Remove a member"));
+    const title = input({ id: "f-title", maxlength: 120, required: true });
+    const desc = textarea({ id: "f-desc", maxlength: 500 });
+    const recipient = input({ id: "f-recipient", placeholder: "g1…" });
+    const amount = input({ id: "f-amount", inputmode: "numeric", placeholder: "1000" });
+    const target = h("select", { id: "f-target" },
+      data.members.map((m) => h("option", { value: m }, short(m) + " (" + m + ")")));
+    const payoutFields = h("div", { class: "stack", hidden: true }, field("Recipient address", recipient), field("Amount (ugnot)", amount));
+    const removeFields = h("div", { class: "stack", hidden: true }, field("Member to remove", target));
+    const form = h("form", { class: "card stack", id: "form-propose" },
+      field("Type", kind),
+      field("Title (max 120)", title),
+      field("Description (max 500)", desc),
+      payoutFields,
+      removeFields,
+      h("button", { class: "btn btn-primary", type: "submit" }, "Submit proposal"));
+    kind.addEventListener("change", () => {
+      payoutFields.hidden = kind.value !== "payout";
+      removeFields.hidden = kind.value !== "remove";
+    });
+    formRow(form, "Submit", () => {
+      const k = kind.value;
+      const problem = textProblem("Title", title.value.trim(), 120, true) || textProblem("Description", desc.value.trim(), 500, false);
+      if (problem) return notify(problem, "error");
+      let args;
+      if (k === "payout") {
+        if (!isGnoAddress(recipient.value.trim())) return notify("Recipient must be a valid g1… address.", "error");
+        if (!/^[1-9][0-9]{0,11}$/.test(amount.value.trim())) return notify("Amount must be a whole number of ugnot.", "error");
+        args = [k, title.value.trim(), desc.value.trim(), recipient.value.trim(), amount.value.trim()];
+      } else if (k === "remove") {
+        if (!target.value) return notify("Choose a member.", "error");
+        args = [k, title.value.trim(), desc.value.trim(), target.value, "0"];
+      } else {
+        args = [k, title.value.trim(), desc.value.trim(), "", "0"];
+      }
+      tx("Propose", args, "Proposal");
+    });
+    return h("div", { class: "stack-lg narrow" }, note("Payouts pass the same vote and quorum as every other proposal."), form);
+  }
+
+  function vMembers() {
+    const addr = me();
+    const member = isMember(addr);
+    const joinBtns = h("div", { class: "row-actions" },
+      btn("Join (founding)", () => tx("Join", [], "Join"), "btn-primary"),
+      btn("Apply for membership", () => tx("Apply", [], "Apply")),
+      member ? btn("Leave guild", () => tx("Leave", [], "Leave")) : null);
+    return h("div", { class: "stack-lg" },
+      card(h("h2", { class: "card-title" }, "Membership"),
+        note("Founders join directly. After that, applicants need vouches from two members."),
+        joinBtns),
+      h("section", { class: "stack" },
+        h("h2", { class: "section-title" }, "Members (" + data.members.length + ")"),
+        data.members.length
+          ? h("ul", { class: "list" }, data.members.map((m) => h("li", { class: "list-row" }, h("code", { class: "addr" }, m), m === addr ? pill("you") : null)))
+          : empty("No members yet.")),
+      h("section", { class: "stack" },
+        h("h2", { class: "section-title" }, "Pending applicants"),
+        data.applicants.length
+          ? h("ul", { class: "list" }, data.applicants.map((a) =>
+              h("li", { class: "list-row" },
+                h("code", { class: "addr" }, a.addr),
+                h("span", { class: "row-meta" }, a.vouches + "/" + a.needed + " vouches"),
+                member && addr !== a.addr ? btn("Vouch", () => tx("Vouch", [a.addr], "Vouch")) : null)))
+          : empty("No pending applications."))
+    );
+  }
+
+  function vBounties() {
+    const addr = me();
+    const member = isMember(addr);
+    const post = h("form", { class: "card stack", id: "form-bounty" },
+      h("h2", { class: "card-title" }, "Post a bounty"),
+      field("Title (max 120)", input({ id: "b-title", maxlength: 120, required: true })),
+      field("Description (max 500)", textarea({ id: "b-desc", maxlength: 500 })),
+      field("Reward (ugnot)", input({ id: "b-reward", inputmode: "numeric", placeholder: "1000" })),
+      h("button", { class: "btn btn-primary", type: "submit" }, "Post bounty"));
+    formRow(post, "Post", () => {
+      const title = $("#b-title").value.trim();
+      const desc = $("#b-desc").value.trim();
+      const reward = $("#b-reward").value.trim();
+      const problem = textProblem("Title", title, 120, true) || textProblem("Description", desc, 500, false);
+      if (problem) return notify(problem, "error");
+      if (!/^[1-9][0-9]{0,11}$/.test(reward)) return notify("Reward must be a whole number of ugnot.", "error");
+      tx("PostBounty", [title, desc, reward], "Post bounty");
+    });
+
+    const list = data.bounties.length
+      ? h("ul", { class: "list" }, data.bounties.slice().reverse().map((b) => bountyRow(b, addr, member)))
+      : empty("No bounties yet.");
+    return h("div", { class: "stack-lg" }, post, h("section", { class: "stack" }, h("h2", { class: "section-title" }, "Bounties"), list));
+  }
+
+  function bountyRow(b, addr, member) {
+    const actions = [];
+    const isPoster = addr && addr === b.poster;
+    const isClaimer = addr && addr === b.claimer;
+    if (b.state === "open" && member && !isPoster) actions.push(btn("Claim", () => tx("ClaimBounty", [b.id], "Claim")));
+    if (b.state === "open" && isPoster) actions.push(btn("Cancel", () => tx("CancelBounty", [b.id], "Cancel bounty")));
+    if ((b.state === "claimed" || b.state === "submitted") && isPoster) actions.push(btn("Reopen", () => tx("ReopenBounty", [b.id], "Reopen")));
+    if (b.state === "submitted" && member) actions.push(btn("Request payout", () => tx("RequestBountyPayout", [b.id], "Request payout"), "btn-primary"));
+
+    const children = [
+      h("div", { class: "list-title" }, "#" + b.id + " " + b.title),
+      h("div", { class: "row-meta" }, pill(b.state || "unknown"), " ", b.reward ? b.reward + " ugnot" : null),
+      b.description ? note(b.description) : null,
+      b.claimer ? h("div", { class: "mono-small" }, "Claimer: " + short(b.claimer)) : null,
+      b.submission ? h("div", { class: "mono-small" }, "Submission: " + b.submission) : null
+    ];
+    if (b.state === "claimed" && isClaimer) {
+      const sub = input({ placeholder: "Link to your work (no underscores or #)", maxlength: 300, "aria-label": "Submission" });
+      children.push(h("form", { class: "row-actions", on: { submit: (e) => {
+        e.preventDefault();
+        const v = sub.value.trim();
+        const problem = textProblem("Submission", v, 300, true);
+        if (problem) return notify(problem, "error");
+        tx("SubmitWork", [b.id, v], "Submit work");
+      } } }, sub, h("button", { class: "btn btn-primary btn-sm", type: "submit" }, "Submit work")));
+    }
+    if (actions.length) children.push(h("div", { class: "row-actions" }, actions));
+    return h("li", { class: "card" }, children);
+  }
+
+  function vRules() {
+    return h("div", { class: "stack-lg narrow" },
+      card(h("h2", { class: "card-title" }, "Rules"),
+        h("ul", { class: "bullets" },
+          h("li", {}, "Voting runs 1,000 blocks from creation."),
+          h("li", {}, "Quorum is 40% of active members, with a minimum of 2 votes."),
+          h("li", {}, "A proposal passes with strictly more yes than no, and quorum met."),
+          h("li", {}, "Passed payouts execute once, by anyone, after the vote closes."),
+          h("li", {}, "Founders join directly; afterwards, applicants need two vouches."),
+          h("li", {}, "Each member may have 5 open proposals at a time and vouch 5 times in total."))),
+      card(h("h2", { class: "card-title" }, "Full specification"),
+        note("The complete rules, limits, and known gaps are in SPEC.md in the repository.")),
+      card(h("h2", { class: "card-title" }, "Command line"),
+        note("Every action in the app can also be sent with gnokey. Check flags with gnokey maketx call --help."),
+        h("pre", { class: "code" }, "gnokey maketx call -pkgpath " + REALM + " \\\n  -func Join -gas-fee 1000000ugnot -gas-wanted 2000000 \\\n  -broadcast -chainid onyx-1 -remote " + RPC + " <key>")));
+  }
+
+  // ---------- routing ----------
+  const TITLES = {
+    dashboard: "Dashboard", proposals: "Proposals", create: "New proposal",
+    bounties: "Tavern bounties", members: "Members", rules: "Rules & docs"
+  };
+  const VIEWS = {
+    dashboard: vDashboard, proposals: vProposals, create: vCreate,
+    bounties: vBounties, members: vMembers, rules: vRules
+  };
+
+  function route() {
+    const parts = location.hash.replace(/^#\/?/, "").split("/");
+    const name = VIEWS[parts[0]] ? parts[0] : "dashboard";
+    return { name: name, arg: name === "proposals" ? parts[1] || "" : "" };
+  }
+
+  function render() {
+    const r = route();
+    document.querySelectorAll(".nav a").forEach((a) => {
+      if (a.dataset.route === r.name) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    $("#top-title").textContent = TITLES[r.name];
+    $("#realm-label").textContent = REALM.replace("gno.land/", "") || "not set";
+    const view = $("#view");
+    view.replaceChildren(VIEWS[r.name](r.arg));
+    if (data.error && !data.loaded) {
+      view.prepend(h("p", { class: "empty" }, "Could not load realm data: " + data.error));
+    }
+    $("#shell").classList.remove("nav-open");
+    $("#menu-btn").setAttribute("aria-expanded", "false");
+  }
+
+  // ---------- mobile navigation ----------
+  $("#menu-btn").addEventListener("click", () => {
+    const open = !$("#shell").classList.contains("nav-open");
+    $("#shell").classList.toggle("nav-open", open);
+    $("#menu-btn").setAttribute("aria-expanded", String(open));
+  });
+
+  window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
+  if (window.guildWallet) window.guildWallet.onChange(() => render());
+  if (!location.hash) history.replaceState(null, "", "#/dashboard");
+  render();
+  reload();
 })();
