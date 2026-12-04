@@ -58,19 +58,5 @@ Bounty states: `open` → `claimed` → `submitted` → `payout-pending` → `pa
 - Realm `guild2` keeps its unsanitized titles and fixed rules. It is kept for history only.
 
 ## Verification status
-- Written against the APIs used by the deployed `guild2`: `realm` and `cross`, `cur.Previous()`, `banker.NewBanker`, `avl.Tree`, `runtime.ChainHeight`, and the `uassert` and `testing` helpers.
-- **Compiled and tested 2026-12-04 on the Onyx toolchain (Gno v1.8.1, Go 1.25.9):** `gno test ./guild3` passes (31 tests), `gno lint ./guild3` is clean. Deployed to Onyx testnet the same day (tx `HRK45jR1QzgAndKscCH32PFanB8cCnqECopHTAO97YE=`, block 1613035); the full flow was verified on-chain with gnokey and in a real browser with Adena (see README.md "Test transactions").
-- **Guild4 (Stage B1.5, 2026-12-04):** a new realm version built from the guild3
-  source, importing the Governance Library. `gno test ./guild4` passes (34
-  tests: 31 ported + 3 library-integration tests), `gno lint ./guild4` is clean.
-  Guild4 is **not deployed**; the production realm remains guild3. The rules in
-  this spec describe both guild3 and guild4 (they are identical except that
-  guild4's quorum, status, and outcome calculations delegate to the library).
-  See `guild4/README.md`, `guild4/MIGRATION.md`, and `guild4/DEPLOY.md`.
-- Items checked during that work, all confirmed:
-  - `chain.Emit` signature matches `Emit(typ string, attrs...string)`; the code calls `chain.Emit(evt, kv...)`.
-  - `banker.BankerTypeReadonly` and its `GetCoins` method both exist. One fix was needed: `treasuryUgnot` used `banker.NewBanker(banker.BankerTypeReadonly)`, but v1.8.1 `NewBanker` takes `(BankerType, realm)` and panics on Readonly, so it now uses `banker.NewReadonlyBanker()`. `Execute` already used `NewBanker(BankerTypeRealmSend, cur)` correctly.
-  - `strconv.FormatBool` exists.
-  - `avl.Tree{}` zero value works for resetting state in tests.
-  - `string(rune(...))` works in `TestVouchLimitPerMember`.
-  - `unsafe.CurrentRealm()` exists (used in the final test to capture the realm address).
+- guild3 is the production realm and is deployed on Onyx testnet.
+- Test results are recorded in TEST_REPORT.md. Do not treat any claim here as verified until that file contains the `gno test` output.

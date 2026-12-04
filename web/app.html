@@ -31,10 +31,6 @@
       <nav class="nav" aria-label="Gno infrastructure">
         <p class="nav-label">Gno Infrastructure</p>
         <a href="#/governance" data-route="governance">Governance Library</a>
-        <span class="nav-soon" aria-disabled="true"><span class="nav-soon-label">Connected Realms</span> <span class="pill">Soon</span></span>
-        <span class="nav-soon" aria-disabled="true"><span class="nav-soon-label">Realm Explorer</span> <span class="pill">Soon</span></span>
-        <span class="nav-soon" aria-disabled="true"><span class="nav-soon-label">Event Explorer</span> <span class="pill">Soon</span></span>
-        <span class="nav-soon" aria-disabled="true"><span class="nav-soon-label">Treasury &amp; Escrow</span> <span class="pill">Soon</span></span>
       </nav>
       <p class="side-foot">Realm<br /><code id="realm-label"></code></p>
     </aside>
@@ -45,13 +41,6 @@
           <span></span><span></span>
         </button>
         <h1 class="top-title" id="top-title">Dashboard</h1>
-        <div class="realm-picker">
-          <label for="realm-select">Realm</label>
-          <select id="realm-select">
-            <option value="guild3">guild3 (production)</option>
-            <option value="guild4">guild4 (preview)</option>
-          </select>
-        </div>
         <div class="wallet">
           <span id="wallet-addr" class="mono-small"></span>
           <button id="wallet-btn" class="btn btn-primary btn-sm" type="button">Connect Adena</button>
@@ -65,7 +54,6 @@
   <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="realms.js"></script>
   <script src="wallet.js"></script>
   <script src="app.js"></script>
 </body>

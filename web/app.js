@@ -4,11 +4,8 @@
   "use strict";
   const cfg = window.GUILD_CONFIG || {};
   const RPC = cfg.rpcUrl || "https://rpc.onyx.testnets.gno.land:443";
-  // The active realm comes from realms.js (header selector, ?realm= query
-  // parameter, or stored choice). config.js's realmPath is the production
-  // default and is used only when realms.js is absent.
-  const REALM = (window.GUILD_REALM && window.GUILD_REALM.path) || cfg.realmPath || "";
-  const IS_PREVIEW = !!(window.GUILD_REALM && window.GUILD_REALM.preview);
+  const REALM = cfg.realmPath || "";
+
   const $ = (s) => document.querySelector(s);
 
   // ---------- DOM helper ----------
@@ -47,7 +44,7 @@
   const isId = (s) => /^[1-9][0-9]*$/.test(s);
 
   // ---------- data ----------
-  const data = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2, loaded: false, error: "" };
+  const data = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2, treasury: {}, activity: [], loaded: false, error: "" };
 
   async function fetchRender() {
     const url = RPC + "/abci_query?path=vm/qrender&data=" + encodeURIComponent(btoa(REALM + ":"));
@@ -72,7 +69,7 @@
   // Parses the guild3 Render() Markdown. Titles can contain ": ", so the ID
   // is split off first.
   function parseRender(md) {
-    const out = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2 };
+    const out = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2, treasury: {}, activity: [] };
     let section = "";
     let cur = null;
     for (const raw of md.split("\n")) {
@@ -91,6 +88,12 @@
         (section === "Bounties" ? out.bounties : out.proposals).push(cur);
         continue;
       }
+      if (section === "Treasury" && line.startsWith("- ")) {
+        const idx = line.indexOf(": ");
+        if (idx > 0) out.treasury[line.slice(2, idx).toLowerCase()] = line.slice(idx + 2);
+        continue;
+      }
+      if (section === "Activity" && line.startsWith("- ")) { out.activity.push(line.slice(2)); continue; }
       if (section === "Members" && line.startsWith("- ")) { out.members.push(line.slice(2)); continue; }
       if (section === "Applicants" && line.startsWith("- ")) {
         const m = line.match(/^- (\S+) \(vouches: (\d+)\/(\d+)\)/);
@@ -119,12 +122,7 @@
       $("#data-note").textContent = "Live data from the realm on Onyx testnet.";
     } catch (err) {
       data.error = err.message || String(err);
-      // guild4 is a preview of a realm that may not be deployed yet. Say so
-      // plainly instead of leaving a bare RPC error: an empty state here is
-      // expected, not a broken app.
-      $("#data-note").textContent = IS_PREVIEW
-        ? "guild4 preview: live data unavailable (" + data.error + "). The guild4 realm may not be deployed yet — switch back to guild3 (production) to see live data."
-        : "Live data unavailable (" + data.error + "). Nothing is shown from sample data.";
+      $("#data-note").textContent = "Live data unavailable (" + data.error + "). Nothing is shown from sample data.";
     }
     render();
   }
@@ -184,6 +182,23 @@
   }
 
   // ---------- views ----------
+  // Shown only when the realm reports a treasury section (guild5 and later).
+  function treasuryCard() {
+    const t = data.treasury || {};
+    if (!t.balance) return null;
+    const acts = (data.activity || []).slice(0, 8);
+    return card(
+      h("h2", { class: "card-title" }, "Treasury"),
+      h("dl", { class: "facts" },
+        fact("Balance", t.balance),
+        fact("Escrowed for bounties", t.escrowed || "—"),
+        fact("Available for payouts", t.available || "—")),
+      acts.length ? h("div", { class: "stack" },
+        h("h3", { class: "section-title" }, "Recent activity"),
+        h("ul", { class: "list" }, acts.map((x) => h("li", { class: "list-row mono-small" }, x)))) : null
+    );
+  }
+
   function vDashboard() {
     const open = data.proposals.filter((p) => p.status === "open").length;
     const paid = data.proposals
@@ -203,6 +218,7 @@
         statTile("Open proposals", open),
         statTile("Paid out (ugnot)", paid.toLocaleString())
       ),
+      treasuryCard(),
       card(h("h2", { class: "card-title" }, "Your status"), note(status)),
       h("section", { class: "stack" },
         h("h2", { class: "section-title" }, "Recent proposals"),
@@ -265,7 +281,7 @@
     // the reason, so execution is never offered when the contract would
     // reject it. The chain remains the authority.
     const isPayoutKind = p.kind === "payout" || p.kind === "bounty";
-    const executeLabel = isPayoutKind ? "Execute payout" : "Execute proposal";
+    const executeLabel = isPayoutKind ? "Execute payout" : p.kind === "remove" ? "Remove member" : "Record result";
     const passed = (p.status || "").startsWith("passed");
     let executeTitle = "";
     if (!passed) {
@@ -483,16 +499,16 @@
         note("A complete working example realm is in examples/governance-example/ in the repository. It is a local demonstration and is not deployed.")),
       card(h("h2", { class: "card-title" }, "Documentation and tests"),
         h("ul", { class: "bullets" },
-          h("li", {}, "16 library tests, 0 failures: approval and rejection, quorum reached and not reached, threshold boundaries, tied votes, zero participation, invalid configuration, expired and active voting periods, and rounding edge cases."),
-          h("li", {}, "5 example-realm tests, 0 failures, proving a separate realm can import and call the library."),
+          h("li", {}, "Library tests cover approval and rejection, quorum reached and not reached, threshold boundaries, tied votes, zero participation, invalid configuration, voting periods, and rounding."),
+          h("li", {}, "An example realm shows a separate realm importing and calling the library."),
           h("li", {}, "All 31 existing Guild contract tests still pass unchanged; the realm is untouched by this milestone."),
-          h("li", {}, "Full API reference, versioning, and security notes are in p/governance/v1/README.md. Guild integration mapping is in p/governance/v1/INTEGRATION.md."))),
+          h("li", {}, "Full API reference, versioning, and security notes are in p/governance/v1/README.md."))),
       card(h("h2", { class: "card-title" }, "Deployment status"),
-        h("p", { class: "note" }, "Deployed on Onyx testnet, 2026-12-04. Transaction qkswRK+IJ8FtQPV0N858JOkzuK2CTcFSbtxVfyahcFo=, block 1615163, gas used 20,857,813. The package resolves on-chain and its functions return correct results when queried."),
+        h("p", { class: "note" }, "Deployed on Onyx testnet at block 1615163. Its quorum and outcome functions were checked against the chain."),
         h("ul", { class: "bullets" },
           h("li", {}, "Namespace verified: the deployer is authorized for nym-sheik001 on Onyx testnet, and the path was confirmed free before publication."),
           h("li", {}, "The package is immutable now. Any change goes in a new versioned path (.../governance/v2)."),
-          h("li", {}, "Guild does not import it yet. After a new realm version is deployed, Guild can replace its quorumNeeded() and statusOf() with library calls; the mapping and procedure are documented in INTEGRATION.md."))));
+          h("li", {}, "Guild does not depend on this package. Guild5 carries its own copy of the same quorum and outcome rules, so the realm works even if this package is unavailable."))));
   }
 
   function vRules() {
@@ -538,22 +554,10 @@
     });
     $("#top-title").textContent = TITLES[r.name];
     $("#realm-label").textContent = REALM.replace("gno.land/", "") || "not set";
-    const realmNote = $("#realm-note");
-    if (realmNote) {
-      if (IS_PREVIEW) {
-        realmNote.hidden = false;
-        realmNote.textContent = "Preview — you are viewing guild4, not production. guild4 is the next realm version; it is not the live guild. Membership, proposals, and bounties shown here (if any) are guild4's, not guild3's.";
-      } else {
-        realmNote.hidden = true;
-        realmNote.textContent = "";
-      }
-    }
     const view = $("#view");
     view.replaceChildren(VIEWS[r.name](r.arg));
     if (data.error && !data.loaded) {
-      view.prepend(h("p", { class: "empty" }, IS_PREVIEW
-        ? "Could not load guild4 data: " + data.error + " The guild4 realm may not be deployed yet."
-        : "Could not load realm data: " + data.error));
+      view.prepend(h("p", { class: "empty" }, "Could not load realm data: " + data.error));
     }
     $("#shell").classList.remove("nav-open");
     $("#menu-btn").setAttribute("aria-expanded", "false");
