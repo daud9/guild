@@ -63,7 +63,7 @@ code { background: var(--ink-3); padding: 0.1em 0.4em; border-radius: 6px; font-
 .btn:hover { transform: translateY(-1px); }
 .btn-primary { background: var(--ember); color: #1a0f08; }
 .btn-primary:hover { background: #f07a41; }
-.btn-ghost { border-color: var(--line); color: var(--parchment); }
+.btn-ghost { background: transparent; border-color: var(--line); color: var(--parchment); }
 .btn-ghost:hover { border-color: var(--parchment-dim); }
 .btn-small { padding: 9px 16px; background: var(--parchment); color: var(--ink) !important; font-size: 0.9rem; }
 
