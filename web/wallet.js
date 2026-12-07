@@ -35,10 +35,18 @@
   }
 
   // The toast shows a message, and when a transaction hash is given it is
-  // rendered as a link to the explorer transaction page (/tx/<hash>, with the
-  // hash URL-encoded because base64 contains + and /). The message itself
-  // is shown exactly as Adena returned it, never rewritten.
-  const EXPLORER_BASE = (cfg.explorerUrl || "https://onyx.testnets.gno.land/r/nym-sheik001/guild5").replace(/\/r\/.*$/, "") || "https://onyx.testnets.gno.land";
+  // rendered as a link to the RPC transaction lookup
+  // (<rpcUrl>/tx?hash=0x<hex hash>), with the base64 hash converted to hex.
+  // gnoweb has no transaction page, so /tx/<hash> returns "Invalid Path" and
+  // is not used. The message itself is shown exactly as Adena returned it,
+  // never rewritten.
+  const RPC_BASE = cfg.rpcUrl || "https://rpc.onyx.testnets.gno.land:443";
+  function base64ToHex(b64) {
+    const bin = atob(String(b64));
+    let hex = "";
+    for (let i = 0; i < bin.length; i++) hex += bin.charCodeAt(i).toString(16).padStart(2, "0");
+    return hex.toUpperCase();
+  }
   function toast(msg, kind, txHash) {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -47,9 +55,10 @@
     if (txHash) {
       el.append(document.createTextNode(" · tx "));
       const a = document.createElement("a");
-      a.href = EXPLORER_BASE + "/tx/" + encodeURIComponent(txHash);
+      a.href = RPC_BASE + "/tx?hash=0x" + base64ToHex(txHash);
       a.target = "_blank";
       a.rel = "noopener noreferrer";
+      a.title = "View transaction (RPC)";
       a.textContent = String(txHash).slice(0, 12) + "…";
       el.append(a);
     }

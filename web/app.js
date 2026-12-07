@@ -57,12 +57,20 @@
 
   // Explorer base derived from the configured realm page. The realm page is
   // explorerUrl itself; a user profile is /u/<address> (verified on the
-  // explorer). A transaction page is /tx/<hash> with the hash URL-encoded,
-  // because base64 hashes contain + and / which break a bare path.
+  // explorer). gnoweb has no transaction page (its router only serves r/, p/,
+  // and u/), so /tx/<hash> returns "Invalid Path". A transaction hash instead
+  // links to the RPC transaction lookup: <rpcUrl>/tx?hash=0x<hex hash>, with
+  // the base64 hash converted to hex.
   const EXPLORER = (cfg.explorerUrl || "").replace(/\/r\/.*$/, "") || "https://onyx.testnets.gno.land";
   const REALM_URL = cfg.explorerUrl || "";
   const accountUrl = (addr) => EXPLORER + "/u/" + addr;
-  const txUrl = (hash) => EXPLORER + "/tx/" + encodeURIComponent(hash);
+  const base64ToHex = (b64) => {
+    const bin = atob(String(b64));
+    let hex = "";
+    for (let i = 0; i < bin.length; i++) hex += bin.charCodeAt(i).toString(16).padStart(2, "0");
+    return hex.toUpperCase();
+  };
+  const txUrl = (hash) => RPC + "/tx?hash=0x" + base64ToHex(hash);
 
   function explorerLink(href, text, cls) {
     const a = document.createElement("a");
@@ -283,7 +291,10 @@
     const t = tally(p);
     const cast = t.yes + t.no;
     const needed = Math.max(0, data.quorum - cast);
-    const deadline = Number(p.deadline) || null;
+    // The deadline as stored from Render is "block 1696157", so the number
+    // is extracted; Number() on the whole string would be NaN.
+    const dm = /(\d+)/.exec(p.deadline || "");
+    const deadline = dm ? Number(dm[1]) : null;
     const blocksLeft = (deadline !== null && data.height !== null) ? deadline - data.height : null;
     const approxSecs = (blocksLeft !== null && blocksLeft > 0 && data.blockInterval) ? blocksLeft * data.blockInterval : null;
     return { yes: t.yes, no: t.no, cast: cast, quorum: data.quorum, needed: needed, blocksLeft: blocksLeft, approxSecs: approxSecs };
@@ -554,7 +565,7 @@
           h("div", { class: "mono-small" }, "Votes: " + t.yes + " yes · " + t.no + " no"),
           executed
             ? h("div", { class: "mono-small" }, "Executed at block " + (execBlock || "not published by the realm"))
-            : h("div", { class: "mono-small" }, "Deadline: block " + (p.deadline || "not published by the realm"))
+            : h("div", { class: "mono-small" }, "Deadline: " + (p.deadline || "not published by the realm"))
         ];
         return h("li", { class: "card" }, rows);
       }))
