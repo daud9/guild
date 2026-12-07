@@ -146,6 +146,21 @@ p { margin: 0; }
 .toast { position: fixed; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); padding: 14px 18px; border-radius: 12px; background: var(--ink-3); border: 1px solid var(--line); box-shadow: 0 20px 40px -20px #000; font-size: 0.92rem; z-index: 50; overflow-wrap: anywhere; }
 .toast[data-kind="ok"] { border-color: var(--moss); }
 .toast[data-kind="error"] { border-color: var(--danger); }
+.toast a { color: var(--brass); }
+
+/* ---------- bounty stage steps (Step 3) ---------- */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.step { padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; background: rgba(244, 234, 211, 0.07); color: var(--parchment-dim); border: 1px solid var(--line); }
+.step-done { background: rgba(127, 160, 106, 0.16); color: var(--moss); border-color: rgba(127, 160, 106, 0.35); }
+.step-current { background: rgba(214, 169, 65, 0.18); color: var(--brass); border-color: rgba(214, 169, 65, 0.5); }
+
+/* ---------- how guild works diagram (Step 10) ---------- */
+.how-diagram { width: 100%; max-width: 640px; height: auto; display: block; }
+.how-diagram .how-node rect { fill: var(--ink-2); stroke: var(--line); }
+.how-diagram .how-node text { fill: var(--parchment); font: 600 13px var(--sans); }
+.how-diagram .how-arrow { stroke: var(--brass); stroke-width: 2; fill: none; marker-end: none; }
+.how-steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; color: var(--parchment-dim); }
+.how-steps li::marker { color: var(--brass); font-weight: 700; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {

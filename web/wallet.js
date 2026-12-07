@@ -34,10 +34,25 @@
     return res[key];
   }
 
-  function toast(msg, kind) {
+  // The toast shows a message, and when a transaction hash is given it is
+  // rendered as a link to the explorer transaction page (/tx/<hash>, with the
+  // hash URL-encoded because base64 contains + and /). The message itself
+  // is shown exactly as Adena returned it, never rewritten.
+  const EXPLORER_BASE = (cfg.explorerUrl || "https://onyx.testnets.gno.land/r/nym-sheik001/guild5").replace(/\/r\/.*$/, "") || "https://onyx.testnets.gno.land";
+  function toast(msg, kind, txHash) {
     const el = document.getElementById("toast");
     if (!el) return;
-    el.textContent = msg;
+    el.replaceChildren();
+    el.append(document.createTextNode(msg));
+    if (txHash) {
+      el.append(document.createTextNode(" · tx "));
+      const a = document.createElement("a");
+      a.href = EXPLORER_BASE + "/tx/" + encodeURIComponent(txHash);
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = String(txHash).slice(0, 12) + "…";
+      el.append(a);
+    }
     el.dataset.kind = kind || "info";
     el.hidden = false;
     clearTimeout(toast.timer);
@@ -97,15 +112,17 @@
         throw new Error(res.message || "transaction rejected");
       }
       const hash = pick(res, "hash");
-      toast(name + " submitted" + (hash ? " · tx " + String(hash).slice(0, 12) + "…" : "") + ". Refreshing…", "ok");
+      toast(name + " submitted. Refreshing…", "ok", hash ? String(hash) : null);
       // The chain needs a few seconds to include the tx and for Render to
       // reflect it, so reload twice with a gap instead of once.
       await new Promise((r) => setTimeout(r, 6000));
       if (window.guildReload) await window.guildReload();
       await new Promise((r) => setTimeout(r, 4000));
       if (window.guildReload) await window.guildReload();
-      toast(name + " done.", "ok");
+      toast(name + " done.", "ok", hash ? String(hash) : null);
     } catch (err) {
+      // Show Adena's exact message. When the user cancels in Adena, that
+      // rejection message is what appears here, not a generic failure.
       toast(name + " failed: " + (err.message || err), "error");
     } finally {
       pending = false;

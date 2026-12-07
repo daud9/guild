@@ -9,11 +9,18 @@
   const $ = (s) => document.querySelector(s);
 
   // ---------- DOM helper ----------
+  // SVG elements need the SVG namespace; plain createElement would make an
+  // HTML element that does not render as SVG. For SVG elements the class is
+  // set with setAttribute, because SVG className is not a plain string.
+  const SVG_TAGS = new Set(["svg", "g", "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "tspan", "defs", "marker"]);
   function h(tag, props, ...kids) {
-    const el = document.createElement(tag);
+    const isSvg = SVG_TAGS.has(tag);
+    const el = isSvg
+      ? document.createElementNS("http://www.w3.org/2000/svg", tag)
+      : document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
       if (v === undefined || v === null || v === false) continue;
-      if (k === "class") el.className = v;
+      if (k === "class") { if (isSvg) el.setAttribute("class", v); else el.className = v; }
       else if (k === "on" && typeof v === "object") {
         for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
       } else el.setAttribute(k, v === true ? "" : String(v));
@@ -44,7 +51,72 @@
   const isId = (s) => /^[1-9][0-9]*$/.test(s);
 
   // ---------- data ----------
-  const data = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2, treasury: {}, activity: [], loaded: false, error: "" };
+  // Every figure shown comes from Render, the activity log, or the RPC status
+  // endpoint. Nothing here is hardcoded from the contract or from a sample.
+  const data = { members: [], applicants: [], proposals: [], bounties: [], memberCount: 0, quorum: 2, treasury: {}, activity: [], loaded: false, error: "", height: null, blockInterval: null, lastUpdated: null };
+
+  // Explorer base derived from the configured realm page. The realm page is
+  // explorerUrl itself; a user profile is /u/<address> (verified on the
+  // explorer). A transaction page is /tx/<hash> with the hash URL-encoded,
+  // because base64 hashes contain + and / which break a bare path.
+  const EXPLORER = (cfg.explorerUrl || "").replace(/\/r\/.*$/, "") || "https://onyx.testnets.gno.land";
+  const REALM_URL = cfg.explorerUrl || "";
+  const accountUrl = (addr) => EXPLORER + "/u/" + addr;
+  const txUrl = (hash) => EXPLORER + "/tx/" + encodeURIComponent(hash);
+
+  function explorerLink(href, text, cls) {
+    const a = document.createElement("a");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    if (cls) a.className = cls;
+    a.textContent = text;
+    return a;
+  }
+
+  // Find the execution block for a proposal from the activity log. Activity
+  // lines start with a block height, e.g. "1693419 proposal 2 executed".
+  function executionBlock(id) {
+    for (const line of data.activity || []) {
+      const m = /^(\d+)\s+proposal\s+(\d+)\s+executed\b/.exec(line);
+      if (m && m[2] === String(id)) return m[1];
+    }
+    return null;
+  }
+
+  // The reason a proposal failed, taken from the status Render reports, e.g.
+  // "failed (quorum not reached)" gives "quorum not reached".
+  function failReason(p) {
+    const m = /^failed\s*\(([^)]+)\)/.exec(p.status || "");
+    return m ? m[1] : "";
+  }
+
+  // Current chain height and block interval from the RPC status endpoint.
+  // The interval is measured from the last 100 blocks, not assumed. If the
+  // measurement fails, blockInterval stays null and no time estimate is shown.
+  async function fetchChainInfo() {
+    try {
+      const res = await fetch(RPC + "/status");
+      if (!res.ok) throw new Error("RPC HTTP " + res.status);
+      const json = await res.json();
+      const info = json && json.result && json.result.sync_info;
+      const height = info ? Number(info.latest_block_height) : NaN;
+      const latestTime = info ? Date.parse(info.latest_block_time) : NaN;
+      if (!height || !latestTime) throw new Error("no height in status");
+      data.height = height;
+      try {
+        const earlierHeight = height - 100;
+        const bres = await fetch(RPC + "/block?height=" + earlierHeight);
+        if (!bres.ok) throw new Error("RPC HTTP " + bres.status);
+        const bjson = await bres.json();
+        const btime = bjson && bjson.result && bjson.result.block && bjson.result.block.header && bjson.result.block.header.time;
+        const earlierTime = btime ? Date.parse(btime) : NaN;
+        if (earlierTime && latestTime > earlierTime) {
+          data.blockInterval = (latestTime - earlierTime) / 100000;
+        }
+      } catch (e) { /* interval is optional; omit the estimate if unknown */ }
+    } catch (e) { /* height is optional; blocks left shows "not published" */ }
+  }
 
   async function fetchRender() {
     const url = RPC + "/abci_query?path=vm/qrender&data=" + encodeURIComponent(btoa(REALM + ":"));
@@ -112,18 +184,44 @@
     Object.assign(data, d, { loaded: true, error: "" });
   }
 
+  // The data note shows the load state, the local time of the last successful
+  // load, and a retry button. A failed reload never wipes the last good data.
+  function updateDataNote() {
+    const noteEl = $("#data-note");
+    noteEl.replaceChildren();
+    if (data.error && !data.loaded) {
+      noteEl.append(document.createTextNode("Live data unavailable (" + data.error + "). Nothing is shown from sample data. "));
+    } else if (data.error && data.loaded) {
+      noteEl.append(document.createTextNode("Live data unavailable (" + data.error + "). Showing the last good data. "));
+    } else {
+      noteEl.append(document.createTextNode("Live data from the realm on Onyx testnet. "));
+    }
+    if (data.lastUpdated) {
+      noteEl.append(document.createTextNode("Last updated " + data.lastUpdated.toLocaleTimeString() + ". "));
+    }
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-ghost btn-sm";
+    retry.textContent = "Retry";
+    retry.addEventListener("click", () => { reload(); });
+    noteEl.append(retry);
+  }
+
   async function reload() {
     if (!REALM || REALM.includes("<")) {
       data.error = "Realm path is not set in config.js.";
+      updateDataNote();
       return render();
     }
     try {
       applyData(parseRender(await fetchRender()));
-      $("#data-note").textContent = "Live data from the realm on Onyx testnet.";
+      data.lastUpdated = new Date();
+      data.error = "";
+      await fetchChainInfo();
     } catch (err) {
       data.error = err.message || String(err);
-      $("#data-note").textContent = "Live data unavailable (" + data.error + "). Nothing is shown from sample data.";
     }
+    updateDataNote();
     render();
   }
   window.guildReload = reload;
@@ -151,6 +249,52 @@
     const m = /^(\d+) ugnot/.exec(p.amount || p.reward || "");
     return m ? Number(m[1]) : 0;
   };
+
+  // Search and sort state for the lists. Client-side only; the underlying
+  // Render data is never changed. Sort: "id" is newest first (default),
+  // "status" groups by status, "title" is alphabetical.
+  const listState = {
+    proposals: { q: "", sort: "id" },
+    members: { q: "", sort: "id" },
+    bounties: { q: "", sort: "id" }
+  };
+  function sortList(items, sort, idOf, statusOf, titleOf) {
+    const arr = items.slice();
+    if (sort === "title") {
+      arr.sort((a, b) => String(titleOf(a)).localeCompare(String(titleOf(b))));
+    } else if (sort === "status") {
+      arr.sort((a, b) => String(statusOf(a)).localeCompare(String(statusOf(b))) || Number(idOf(b)) - Number(idOf(a)));
+    } else {
+      arr.sort((a, b) => Number(idOf(b)) - Number(idOf(a)));
+    }
+    return arr;
+  }
+  function matchesQuery(text, q) {
+    if (!q) return true;
+    return String(text || "").toLowerCase().includes(q.toLowerCase());
+  }
+
+  // Progress for an open proposal. Votes cast counts yes plus no. Votes still
+  // needed is quorum minus votes cast, never below zero. Blocks left is the
+  // deadline minus the current height from the RPC status endpoint; when the
+  // height is unknown it is "not published by the realm". The time estimate
+  // uses the measured block interval and is labelled approximately.
+  function proposalProgress(p) {
+    const t = tally(p);
+    const cast = t.yes + t.no;
+    const needed = Math.max(0, data.quorum - cast);
+    const deadline = Number(p.deadline) || null;
+    const blocksLeft = (deadline !== null && data.height !== null) ? deadline - data.height : null;
+    const approxSecs = (blocksLeft !== null && blocksLeft > 0 && data.blockInterval) ? blocksLeft * data.blockInterval : null;
+    return { yes: t.yes, no: t.no, cast: cast, quorum: data.quorum, needed: needed, blocksLeft: blocksLeft, approxSecs: approxSecs };
+  }
+  function formatApprox(secs) {
+    if (secs === null || secs === undefined) return null;
+    if (secs < 60) return "approximately " + Math.round(secs) + " seconds";
+    if (secs < 3600) return "approximately " + Math.round(secs / 60) + " minutes";
+    if (secs < 86400) return "approximately " + (secs / 3600).toFixed(1) + " hours";
+    return "approximately " + (secs / 86400).toFixed(1) + " days";
+  }
   const pill = (text, cls) => h("span", { class: "pill " + (cls || "") }, text);
   const btn = (label, onclick, cls, opts) => {
     const props = { class: "btn " + (cls || "btn-ghost") + " btn-sm", type: "button", on: { click: onclick } };
@@ -230,18 +374,52 @@
   }
 
   function proposalList(list) {
-    return h("ul", { class: "list" }, list.map((p) =>
-      h("li", { class: "list-row" },
-        h("a", { href: "#/proposals/" + p.id, class: "list-title" }, "#" + p.id + " " + p.title),
-        h("span", { class: "row-meta" }, pill(p.kind), " ", pill(statusLabel(p), statusClass(p)))
-      )
-    ));
+    return h("ul", { class: "list" }, list.map((p) => {
+      const open = p.status === "open";
+      const failed = (p.status || "").startsWith("failed");
+      const reason = failed ? failReason(p) : "";
+      const children = [
+        h("div", { class: "list-title" }, h("a", { href: "#/proposals/" + p.id, class: "list-title" }, "#" + p.id + " " + p.title)),
+        h("span", { class: "row-meta" }, pill(p.kind), " ", pill(statusLabel(p), statusClass(p)), " ", explorerLink(REALM_URL, "Explorer", "mono-small"))
+      ];
+      if (open) {
+        const pr = proposalProgress(p);
+        const bits = ["Votes " + pr.yes + " yes · " + pr.no + " no", "Quorum " + pr.quorum, pr.needed > 0 ? pr.needed + " more vote" + (pr.needed === 1 ? "" : "s") + " to reach quorum" : "Quorum reached"];
+        if (pr.blocksLeft !== null) {
+          bits.push(pr.blocksLeft > 0 ? pr.blocksLeft + " blocks left" : "Voting closed");
+          const approx = formatApprox(pr.approxSecs);
+          if (approx) bits.push(approx);
+        } else {
+          bits.push("Blocks left: not published by the realm");
+        }
+        children.push(h("div", { class: "mono-small" }, bits.join(" · ")));
+      } else if (failed && reason) {
+        children.push(h("div", { class: "mono-small" }, "Failed: " + reason));
+      }
+      return h("li", { class: "list-row" }, children);
+    }));
   }
 
   function statusLabel(p) { return p.status || "unknown"; }
   function statusClass(p) {
     const s = (p.status || "").split(" ")[0];
     return s === "passed" ? "pill-passed" : s === "failed" ? "pill-failed" : "pill-" + s;
+  }
+
+  // Search box and sort control for a list. The input keeps its value in
+  // listState and only the list container is re-rendered on input, so typing
+  // never loses focus. Sort: id (newest first), status, title.
+  function searchSortBar(key, placeholder, onChange) {
+    const st = listState[key];
+    const q = input({ type: "search", placeholder: placeholder, value: st.q, "aria-label": "Search" });
+    q.addEventListener("input", () => { st.q = q.value; onChange(); });
+    const sort = h("select", { "aria-label": "Sort" },
+      h("option", { value: "id" }, "Newest first"),
+      h("option", { value: "status" }, "Status"),
+      h("option", { value: "title" }, "Title"));
+    sort.value = st.sort;
+    sort.addEventListener("change", () => { st.sort = sort.value; onChange(); });
+    return h("div", { class: "row-actions" }, field("Search", q), field("Sort", sort));
   }
 
   let proposalFilter = "all";
@@ -255,11 +433,18 @@
         on: { click: () => { proposalFilter = f; render(); } }
       }, f)
     ));
-    const list = data.proposals.filter((p) =>
-      proposalFilter === "all" || (p.status || "").startsWith(proposalFilter)
-    );
-    return h("div", { class: "stack" }, bar,
-      list.length ? proposalList(list.slice().reverse()) : empty("No proposals match this filter."));
+    const listBox = h("div", {});
+    const refresh = () => {
+      const st = listState.proposals;
+      let list = data.proposals.filter((p) =>
+        proposalFilter === "all" || (p.status || "").startsWith(proposalFilter)
+      );
+      if (st.q) list = list.filter((p) => matchesQuery(p.title + " " + (p.proposer || ""), st.q));
+      list = sortList(list, st.sort, (p) => p.id, (p) => p.status, (p) => p.title);
+      listBox.replaceChildren(list.length ? proposalList(list) : empty("No proposals match."));
+    };
+    refresh();
+    return h("div", { class: "stack" }, bar, searchSortBar("proposals", "Search proposals by title or proposer…", refresh), listBox);
   }
 
   function vProposalDetail(id) {
@@ -269,6 +454,8 @@
     const addr = me();
     const member = isMember(addr);
     const open = p.status === "open";
+    const failed = (p.status || "").startsWith("failed");
+    const reason = failed ? failReason(p) : "";
     const actions = [];
     if (open && member) {
       actions.push(btn("Vote yes", () => tx("Vote", [id, "true"], "Vote yes"), "btn-primary"));
@@ -297,22 +484,159 @@
       passed ? () => tx("Execute", [id], "Execute") : () => {},
       "btn-primary",
       passed ? undefined : { disabled: true, title: executeTitle }));
+    const facts = [
+      fact("Votes", t.yes + " yes · " + t.no + " no"),
+      fact("Quorum", data.quorum + " votes"),
+      fact("Deadline", p.deadline || "—"),
+      fact("Proposer", p.proposer ? short(p.proposer) : "—"),
+      p.amount ? fact("Amount", p.amount) : null,
+      p.removes ? fact("Removes", short(p.removes)) : null
+    ];
+    const extra = [];
+    if (open) {
+      const pr = proposalProgress(p);
+      const lines = ["Votes cast: " + pr.cast + " (" + pr.yes + " yes · " + pr.no + " no)", "Quorum needed: " + pr.quorum + " votes", pr.needed > 0 ? "Votes still needed: " + pr.needed : "Quorum reached"];
+      if (pr.blocksLeft !== null) {
+        lines.push(pr.blocksLeft > 0 ? "Blocks left: " + pr.blocksLeft : "Voting closed");
+        const approx = formatApprox(pr.approxSecs);
+        if (approx) lines.push("Time left: " + approx);
+      } else {
+        lines.push("Blocks left: not published by the realm");
+      }
+      extra.push(h("div", { class: "stack" }, h("h3", { class: "section-title" }, "Progress"), h("ul", { class: "bullets" }, lines.map((x) => h("li", {}, x)))));
+    } else if (failed && reason) {
+      extra.push(note("This proposal failed: " + reason + "."));
+    }
     return h("div", { class: "stack-lg" },
       h("div", { class: "detail-head" },
         h("span", { class: "mono-small" }, "#" + id), pill(p.kind), pill(p.status || "", statusClass(p))),
       h("h2", { class: "detail-title" }, p.title),
       card(
-        h("dl", { class: "facts" },
-          fact("Votes", t.yes + " yes · " + t.no + " no"),
-          fact("Quorum", data.quorum + " votes"),
-          fact("Deadline", p.deadline || "—"),
-          fact("Proposer", p.proposer ? short(p.proposer) : "—"),
-          p.amount ? fact("Amount", p.amount) : null,
-          p.removes ? fact("Removes", short(p.removes)) : null
-        ),
-        p.description ? note(p.description) : null
+        h("dl", { class: "facts" }, facts),
+        p.description ? note(p.description) : null,
+        h("div", { class: "mono-small" }, explorerLink(REALM_URL, "View this realm on the Onyx explorer", ""), p.proposer ? " · Proposer: " : null, p.proposer ? explorerLink(accountUrl(p.proposer), short(p.proposer), "") : null)
       ),
+      extra.length ? h("div", { class: "stack" }, extra) : null,
       actions.length ? h("div", { class: "row-actions" }, actions) : (open && !member ? note("Only members can vote.") : null)
+    );
+  }
+
+  // ---------- minutes (Step 1) ----------
+  // One entry per proposal that is executed, passed, or failed, ordered by
+  // proposal ID. The execution block comes from the activity log; if an
+  // executed proposal has no execution line, it is "not published by the
+  // realm". Proposals that were never executed show their deadline, never a
+  // closed-at block.
+  function vMinutes() {
+    const entries = data.proposals
+      .filter((p) => {
+        const s = p.status || "";
+        return s === "executed" || s.startsWith("passed") || s.startsWith("failed");
+      })
+      .sort((a, b) => Number(a.id) - Number(b.id));
+    if (!entries.length) return h("div", { class: "stack-lg" }, empty("No proposals have been decided yet."));
+    return h("div", { class: "stack-lg" },
+      note("The record of every decided proposal, in order. Execution blocks come from the realm activity log."),
+      h("ul", { class: "list" }, entries.map((p) => {
+        const t = tally(p);
+        const executed = p.status === "executed";
+        const passed = (p.status || "").startsWith("passed");
+        const failed = (p.status || "").startsWith("failed");
+        const reason = failed ? failReason(p) : "";
+        let outcome;
+        if (executed) outcome = "executed";
+        else if (passed) outcome = "passed but not executed";
+        else outcome = "failed" + (reason ? " (" + reason + ")" : "");
+        const execBlock = executed ? executionBlock(p.id) : null;
+        const rows = [
+          h("div", { class: "list-title" }, "#" + p.id + " " + p.title),
+          h("div", { class: "row-meta" }, pill(p.kind), " ", pill(outcome, executed ? "pill-executed" : passed ? "pill-passed" : "pill-failed"), " ", explorerLink(REALM_URL, "Explorer", "mono-small")),
+          h("div", { class: "mono-small" }, "Votes: " + t.yes + " yes · " + t.no + " no"),
+          executed
+            ? h("div", { class: "mono-small" }, "Executed at block " + (execBlock || "not published by the realm"))
+            : h("div", { class: "mono-small" }, "Deadline: block " + (p.deadline || "not published by the realm"))
+        ];
+        return h("li", { class: "card" }, rows);
+      }))
+    );
+  }
+
+  // ---------- roll (Step 2) ----------
+  // Read-only list of active members and pending applicants. The realm does
+  // not publish join blocks, so none are shown.
+  function vRoll() {
+    const addr = me();
+    const listBox = h("div", {});
+    const refresh = () => {
+      const st = listState.members;
+      let members = data.members.slice();
+      if (st.q) members = members.filter((m) => matchesQuery(m, st.q));
+      members = sortList(members, st.sort, (m) => m, (m) => "", (m) => m);
+      const rows = members.map((m) =>
+        h("li", { class: "list-row" },
+          explorerLink(accountUrl(m), m, "addr"),
+          m === addr ? pill("you") : null));
+      listBox.replaceChildren(
+        h("section", { class: "stack" },
+          h("h2", { class: "section-title" }, "Active members (" + data.members.length + ")"),
+          members.length ? h("ul", { class: "list" }, rows) : empty("No members match."))
+      );
+    };
+    refresh();
+    const applicants = data.applicants.length
+      ? h("ul", { class: "list" }, data.applicants.map((a) =>
+          h("li", { class: "list-row" },
+            explorerLink(accountUrl(a.addr), a.addr, "addr"),
+            h("span", { class: "row-meta" }, a.vouches + " of " + a.needed + " vouches"))))
+      : empty("No pending applications.");
+    return h("div", { class: "stack-lg" },
+      searchSortBar("members", "Search members by address…", refresh),
+      listBox,
+      h("section", { class: "stack" },
+        h("h2", { class: "section-title" }, "Pending applicants"),
+        applicants)
+    );
+  }
+
+  // ---------- how guild works (Step 10) ----------
+  function vHow() {
+    const steps = [
+      ["Apply", "Anyone can apply for membership. The application waits for vouches."],
+      ["Vouch", "Two active members vouch for the applicant. The second vouch admits them."],
+      ["Propose", "A member proposes a payout, a signal poll, a member removal, or a bounty payout."],
+      ["Vote", "Members vote yes or no for 1,000 blocks. Quorum is the greater of 2 and 40% of active members."],
+      ["Execute", "After the vote closes, a passed proposal executes once, by anyone."],
+      ["Bounties", "Post a bounty with the reward escrowed, claim it, submit the work, request the payout, vote, and get paid."]
+    ];
+    return h("div", { class: "stack-lg narrow" },
+      h("p", { class: "lede" }, "Guild is an on-chain group where members propose, vote, and pay each other. Every rule is code, and every decision is public."),
+      h("svg", { class: "how-diagram", viewBox: "0 0 640 200", role: "img", "aria-label": "Guild lifecycle diagram: apply, vouch, propose, vote, execute, then bounties" },
+        h("g", { class: "how-node" },
+          h("rect", { x: "8", y: "20", width: "92", height: "48", rx: "10" }),
+          h("text", { x: "54", y: "48", "text-anchor": "middle" }, "1 Apply")),
+        h("g", { class: "how-node" },
+          h("rect", { x: "118", y: "20", width: "92", height: "48", rx: "10" }),
+          h("text", { x: "164", y: "48", "text-anchor": "middle" }, "2 Vouch")),
+        h("g", { class: "how-node" },
+          h("rect", { x: "228", y: "20", width: "92", height: "48", rx: "10" }),
+          h("text", { x: "274", y: "48", "text-anchor": "middle" }, "3 Propose")),
+        h("g", { class: "how-node" },
+          h("rect", { x: "338", y: "20", width: "92", height: "48", rx: "10" }),
+          h("text", { x: "384", y: "48", "text-anchor": "middle" }, "4 Vote")),
+        h("g", { class: "how-node" },
+          h("rect", { x: "448", y: "20", width: "92", height: "48", rx: "10" }),
+          h("text", { x: "494", y: "48", "text-anchor": "middle" }, "5 Execute")),
+        h("g", { class: "how-node" },
+          h("rect", { x: "8", y: "120", width: "532", height: "48", rx: "10" }),
+          h("text", { x: "274", y: "148", "text-anchor": "middle" }, "6 Bounties: post, claim, submit, request, vote, pay")),
+        h("path", { class: "how-arrow", d: "M100 44 H118" }),
+        h("path", { class: "how-arrow", d: "M210 44 H228" }),
+        h("path", { class: "how-arrow", d: "M320 44 H338" }),
+        h("path", { class: "how-arrow", d: "M430 44 H448" }),
+        h("path", { class: "how-arrow", d: "M494 68 V120" })
+      ),
+      h("ol", { class: "how-steps" }, steps.map(([title, body]) =>
+        h("li", {}, h("strong", {}, title + ". "), body)))
     );
   }
 
@@ -393,21 +717,31 @@
       statusNote = "Founding is closed. Apply and get vouches from two members.";
       actions.push(btn("Apply for membership", () => tx("Apply", [], "Apply"), "btn-primary"));
     }
+    const membersBox = h("div", {});
+    const refreshMembers = () => {
+      const st = listState.members;
+      let members = data.members.slice();
+      if (st.q) members = members.filter((m) => matchesQuery(m, st.q));
+      members = sortList(members, st.sort, (m) => m, (m) => "", (m) => m);
+      membersBox.replaceChildren(members.length
+        ? h("ul", { class: "list" }, members.map((m) => h("li", { class: "list-row" }, explorerLink(accountUrl(m), m, "addr"), m === addr ? pill("you") : null)))
+        : empty("No members match."));
+    };
+    refreshMembers();
     return h("div", { class: "stack-lg" },
       card(h("h2", { class: "card-title" }, "Membership"),
         note(statusNote),
         actions.length ? h("div", { class: "row-actions" }, actions) : null),
       h("section", { class: "stack" },
         h("h2", { class: "section-title" }, "Members (" + data.members.length + ")"),
-        data.members.length
-          ? h("ul", { class: "list" }, data.members.map((m) => h("li", { class: "list-row" }, h("code", { class: "addr" }, m), m === addr ? pill("you") : null)))
-          : empty("No members yet.")),
+        searchSortBar("members", "Search members by address…", refreshMembers),
+        membersBox),
       h("section", { class: "stack" },
         h("h2", { class: "section-title" }, "Pending applicants"),
         data.applicants.length
           ? h("ul", { class: "list" }, data.applicants.map((a) =>
               h("li", { class: "list-row" },
-                h("code", { class: "addr" }, a.addr),
+                explorerLink(accountUrl(a.addr), a.addr, "addr"),
                 h("span", { class: "row-meta" }, a.vouches + "/" + a.needed + " vouches"),
                 member && addr !== a.addr ? btn("Vouch", () => tx("Vouch", [a.addr], "Vouch")) : null)))
           : empty("No pending applications."))
@@ -434,10 +768,41 @@
       tx("PostBounty", [title, desc, reward], "Post bounty", reward + "ugnot");
     });
 
-    const list = data.bounties.length
-      ? h("ul", { class: "list" }, data.bounties.slice().reverse().map((b) => bountyRow(b, addr, member)))
-      : empty("No bounties yet.");
-    return h("div", { class: "stack-lg" }, post, h("section", { class: "stack" }, h("h2", { class: "section-title" }, "Bounties"), list));
+    const listBox = h("div", {});
+    const refreshBounties = () => {
+      const st = listState.bounties;
+      const addr = me();
+      const member = isMember(addr);
+      let list = data.bounties.slice();
+      if (st.q) list = list.filter((b) => matchesQuery(b.title + " " + (b.poster || "") + " " + (b.claimer || ""), st.q));
+      list = sortList(list, st.sort, (b) => b.id, (b) => b.state, (b) => b.title);
+      listBox.replaceChildren(list.length
+        ? h("ul", { class: "list" }, list.map((b) => bountyRow(b, addr, member)))
+        : empty("No bounties match."));
+    };
+    refreshBounties();
+    return h("div", { class: "stack-lg" }, post, searchSortBar("bounties", "Search bounties by title or address…", refreshBounties), h("section", { class: "stack" }, h("h2", { class: "section-title" }, "Bounties"), listBox));
+  }
+
+  // Bounty stage steps (Step 3). Render state maps to a step: open 1,
+  // claimed 2, submitted 3, payout-pending 4, paid 5. Cancelled shows as
+  // cancelled with no further steps.
+  const BOUNTY_STAGES = ["open", "claimed", "submitted", "payout pending", "paid"];
+  function bountyStageIndex(state) {
+    if (state === "open") return 0;
+    if (state === "claimed") return 1;
+    if (state === "submitted") return 2;
+    if (state === "payout-pending") return 3;
+    if (state === "paid") return 4;
+    return -1;
+  }
+  function bountySteps(b) {
+    if (b.state === "cancelled") {
+      return h("div", { class: "row-meta" }, pill("cancelled", "pill-cancelled"), " ", h("span", { class: "mono-small" }, "Cancelled. No further steps."));
+    }
+    const cur = bountyStageIndex(b.state);
+    return h("ol", { class: "steps" }, BOUNTY_STAGES.map((label, i) =>
+      h("li", { class: "step" + (i === cur ? " step-current" : "") + (i < cur ? " step-done" : ""), "aria-current": i === cur ? "step" : undefined }, label)));
   }
 
   function bountyRow(b, addr, member) {
@@ -453,9 +818,11 @@
       h("div", { class: "list-title" }, "#" + b.id + " " + b.title),
       // b.reward already includes the unit ("1000 ugnot" from the Render),
       // so do not append it again.
-      h("div", { class: "row-meta" }, pill(b.state || "unknown"), " ", b.reward ? b.reward : null),
+      h("div", { class: "row-meta" }, pill(b.state || "unknown"), " ", b.reward ? b.reward : null, " ", explorerLink(REALM_URL, "Explorer", "mono-small")),
+      bountySteps(b),
       b.description ? note(b.description) : null,
-      b.claimer ? h("div", { class: "mono-small" }, "Claimer: " + short(b.claimer)) : null,
+      b.poster ? h("div", { class: "mono-small" }, "Poster: ", explorerLink(accountUrl(b.poster), short(b.poster), "")) : null,
+      b.claimer ? h("div", { class: "mono-small" }, "Claimer: ", explorerLink(accountUrl(b.claimer), short(b.claimer), "")) : null,
       b.submission ? h("div", { class: "mono-small" }, "Submission: " + b.submission) : null
     ];
     if (b.state === "claimed" && isClaimer) {
@@ -516,18 +883,27 @@
           h("li", {}, "Guild does not depend on this package. Guild5 carries its own copy of the same quorum and outcome rules, so the realm works even if this package is unavailable."))));
   }
 
+  // ---------- charter (Step 4) ----------
+  // Each rule with one sentence on why it exists.
   function vRules() {
+    const rules = [
+      ["Founding phase", "The first three members join directly, so the group starts with people who know each other."],
+      ["Vouching", "Two members must vouch, so new members have a sponsor."],
+      ["Vouch cap of 5 per member", "Limits how fast one member can bring people in."],
+      ["Open proposals limit of 5 per member", "Stops one member flooding the vote."],
+      ["Quorum of max(2, 40%)", "One member cannot decide alone."],
+      ["Strict majority", "A tie fails."],
+      ["Execute once", "A payout cannot be repeated."],
+      ["Voting window of 1000 blocks", "Time to read and respond."]
+    ];
     return h("div", { class: "stack-lg narrow" },
-      card(h("h2", { class: "card-title" }, "Rules"),
-        h("ul", { class: "bullets" },
-          h("li", {}, "Voting runs 1,000 blocks from creation."),
-          h("li", {}, "Quorum is 40% of active members, with a minimum of 2 votes."),
-          h("li", {}, "A proposal passes with strictly more yes than no, and quorum met."),
-          h("li", {}, "Passed payouts execute once, by anyone, after the vote closes."),
-          h("li", {}, "Founders join directly; afterwards, applicants need two vouches."),
-          h("li", {}, "Each member may have 5 open proposals at a time and vouch 5 times in total."))),
+      h("p", { class: "lede" }, "The Charter is the short form of the rules. The full specification is in SPEC.md."),
+      card(h("h2", { class: "card-title" }, "Charter"),
+        h("ol", { class: "how-steps" }, rules.map(([title, why]) =>
+          h("li", {}, h("strong", {}, title + ". "), why)))),
       card(h("h2", { class: "card-title" }, "Full specification"),
-        note("The complete rules, limits, and known gaps are in SPEC.md in the repository.")),
+        note("The complete rules, limits, and known gaps are in SPEC.md in the repository."),
+        h("div", { class: "mono-small" }, explorerLink("https://github.com/daud9/guild/blob/main/SPEC.md", "SPEC.md on GitHub", ""))),
       card(h("h2", { class: "card-title" }, "Command line"),
         note("Every action in the app can also be sent with gnokey. Check flags with gnokey maketx call --help."),
         h("pre", { class: "code" }, "gnokey maketx call -pkgpath " + REALM + " \\\n  -func Join -gas-fee 1000000ugnot -gas-wanted 2000000 \\\n  -broadcast -chainid onyx-1 -remote " + RPC + " <key>")));
@@ -536,13 +912,14 @@
   // ---------- routing ----------
   const TITLES = {
     dashboard: "Dashboard", proposals: "Proposals", create: "New proposal",
-    bounties: "Tavern bounties", members: "Members", rules: "Rules & docs",
-    governance: "Governance Library"
+    bounties: "Tavern bounties", members: "Members", rules: "Charter",
+    governance: "Governance Library", minutes: "Minutes", roll: "Roll",
+    how: "How Guild works"
   };
   const VIEWS = {
     dashboard: vDashboard, proposals: vProposals, create: vCreate,
     bounties: vBounties, members: vMembers, rules: vRules,
-    governance: vGovernance
+    governance: vGovernance, minutes: vMinutes, roll: vRoll, how: vHow
   };
 
   function route() {
