@@ -70,11 +70,13 @@
   }
 
   // Sends one realm call. Arguments are strings; the realm parses them by type.
-  // Rejects a second call while one is in flight, so a double-click cannot
-  // submit the same action twice. The hash is shown only when Adena returns
-  // one; "submitted" means broadcast, and the reload afterwards shows the
-  // on-chain result.
-  async function tx(func, args, label) {
+  // `send` is the amount of ugnot to send with the call, e.g. "100ugnot" for
+  // PostBounty (the realm escrows exactly the reward). Most calls send
+  // nothing, so `send` defaults to "". Rejects a second call while one is
+  // in flight, so a double-click cannot submit the same action twice. The
+  // hash is shown only when Adena returns one; "submitted" means broadcast,
+  // and the reload afterwards shows the on-chain result.
+  async function tx(func, args, label, send) {
     const name = label || func;
     if (!address) return toast("Connect Adena first.", "error");
     if (pending) return toast("A transaction is already in progress. Please wait for it to finish.", "error");
@@ -86,7 +88,7 @@
       const res = await a.DoContract({
         messages: [{
           type: "/vm.m_call",
-          value: { caller: address, func: func, send: "", pkg_path: REALM, args: args || [] }
+          value: { caller: address, func: func, send: send || "", pkg_path: REALM, args: args || [] }
         }],
         gasFee: GAS_FEE,
         gasWanted: GAS_WANTED
@@ -96,6 +98,10 @@
       }
       const hash = pick(res, "hash");
       toast(name + " submitted" + (hash ? " · tx " + String(hash).slice(0, 12) + "…" : "") + ". Refreshing…", "ok");
+      // The chain needs a few seconds to include the tx and for Render to
+      // reflect it, so reload twice with a gap instead of once.
+      await new Promise((r) => setTimeout(r, 6000));
+      if (window.guildReload) await window.guildReload();
       await new Promise((r) => setTimeout(r, 4000));
       if (window.guildReload) await window.guildReload();
       toast(name + " done.", "ok");

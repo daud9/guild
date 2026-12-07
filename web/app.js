@@ -140,7 +140,7 @@
   // message, which the wallet surfaces as an error toast.
   const foundingOpen = () => data.memberCount < 3;
   const short = (a) => (a ? a.slice(0, 10) + "…" + a.slice(-6) : "");
-  const tx = (func, args, label) => window.guildWallet.tx(func, args, label);
+  const tx = (func, args, label, send) => window.guildWallet.tx(func, args, label, send);
   const notify = (msg, kind) => window.guildWallet.toast(msg, kind);
   const tally = (p) => {
     const y = /(\d+) yes/.exec(p.votes || "");
@@ -183,6 +183,8 @@
 
   // ---------- views ----------
   // Shown only when the realm reports a treasury section (guild5 and later).
+  // The Render labels are "Escrowed for open bounties" and "Available for
+  // payouts", and the parser stores them under those full keys.
   function treasuryCard() {
     const t = data.treasury || {};
     if (!t.balance) return null;
@@ -191,8 +193,8 @@
       h("h2", { class: "card-title" }, "Treasury"),
       h("dl", { class: "facts" },
         fact("Balance", t.balance),
-        fact("Escrowed for bounties", t.escrowed || "—"),
-        fact("Available for payouts", t.available || "—")),
+        fact("Escrowed for bounties", t["escrowed for open bounties"] || "—"),
+        fact("Available for payouts", t["available for payouts"] || "—")),
       acts.length ? h("div", { class: "stack" },
         h("h3", { class: "section-title" }, "Recent activity"),
         h("ul", { class: "list" }, acts.map((x) => h("li", { class: "list-row mono-small" }, x)))) : null
@@ -428,7 +430,8 @@
       const problem = textProblem("Title", title, 120, true) || textProblem("Description", desc, 500, false);
       if (problem) return notify(problem, "error");
       if (!/^[1-9][0-9]{0,11}$/.test(reward)) return notify("Reward must be a whole number of ugnot.", "error");
-      tx("PostBounty", [title, desc, reward], "Post bounty");
+      // The realm escrows exactly the reward, so the call must send it.
+      tx("PostBounty", [title, desc, reward], "Post bounty", reward + "ugnot");
     });
 
     const list = data.bounties.length
@@ -448,7 +451,9 @@
 
     const children = [
       h("div", { class: "list-title" }, "#" + b.id + " " + b.title),
-      h("div", { class: "row-meta" }, pill(b.state || "unknown"), " ", b.reward ? b.reward + " ugnot" : null),
+      // b.reward already includes the unit ("1000 ugnot" from the Render),
+      // so do not append it again.
+      h("div", { class: "row-meta" }, pill(b.state || "unknown"), " ", b.reward ? b.reward : null),
       b.description ? note(b.description) : null,
       b.claimer ? h("div", { class: "mono-small" }, "Claimer: " + short(b.claimer)) : null,
       b.submission ? h("div", { class: "mono-small" }, "Submission: " + b.submission) : null

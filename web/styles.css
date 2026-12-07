@@ -34,7 +34,7 @@ p { margin: 0; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--brass); color: var(--ink); padding: 8px 12px; z-index: 100; }
 .skip:focus { left: 8px; }
 .eyebrow { text-transform: uppercase; letter-spacing: 0.18em; font-size: 0.75rem; font-weight: 700; color: var(--ember); margin: 0 0 14px; }
-.mono-small { font-family: var(--mono); font-size: 0.82rem; color: var(--parchment-dim); }
+.mono-small { font-family: var(--mono); font-size: 0.82rem; color: var(--parchment-dim); overflow-wrap: anywhere; word-break: break-word; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--serif); font-weight: 800; font-size: 1.2rem; }
 .brand svg { color: var(--ember); }
 
@@ -110,16 +110,23 @@ p { margin: 0; }
 
 .stack { display: grid; gap: 14px; }
 .stack-lg { display: grid; gap: 28px; }
+/* Grid children default to min-width: auto, which stops them shrinking below
+   their content and overflows narrow viewports. Let them shrink. */
+.stack > *, .stack-lg > * { min-width: 0; }
 .narrow { max-width: 680px; }
 .card { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: grid; gap: 14px; }
 .card-title, .section-title { font-size: 1.15rem; }
 .section-title { font-size: 1.25rem; }
 .note, .empty { color: var(--parchment-dim); font-size: 0.93rem; }
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.stat-grid > * { min-width: 0; }
 .stat { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: grid; gap: 6px; }
 .stat-value { font-family: var(--serif); font-size: 1.9rem; font-weight: 800; color: var(--brass); }
 .stat small { color: var(--parchment-dim); text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.7rem; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+/* List rows are grid items; let them shrink below their content width so
+   long monospace activity text wraps instead of overflowing the viewport. */
+.list > * { min-width: 0; }
 .list-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; background: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; }
 .list-title { font-weight: 700; text-decoration: none; }
 .list-title:hover { color: var(--brass); }
@@ -152,6 +159,10 @@ p { margin: 0; }
 @media (max-width: 520px) {
   .top-title { font-size: 1.1rem; }
   .list-row { flex-direction: column; align-items: flex-start; }
+  /* At phone widths the stat tiles and treasury facts stack instead of
+     forcing a minimum column width that overflows the viewport. */
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
